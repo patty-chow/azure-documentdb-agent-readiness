@@ -16,6 +16,8 @@ open_questions: 0
 
 > This repository belongs to a colleague (abinav2307); coordinate with them before opening this PR. Per the filing plan it goes in together with the harness fixes for the "kit not installed" flagging (H03).
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 The audit stage (`prompts/auditor.md`, `factory/agents/auditor.py::audit_app`) marks generated Azure DocumentDB samples as `violated` against practices that are not guidance for this service, or that the sample never set out to implement:
@@ -24,7 +26,7 @@ The audit stage (`prompts/auditor.md`, `factory/agents/auditor.py::audit_app`) m
 2. **Readiness accelerators become hard requirements.** A sample that stores no embeddings and whose prompt asks for plain lookups plus an LLM is marked `violated` three times for missing vector-index fields, DiskANN/HNSW tuning and a semantic cache. Its own evidence text says "the repo does not store embeddings".
 3. **Conditional advice becomes a violation.** Practices worded "where appropriate" or "if you need JSON Schema enforcement" are graded `violated` on demo-scale samples.
 4. **Duplicates.** One run has two `violated` checks for the same $jsonSchema gap under two topics, citing the same URL.
-5. **Inconsistent retryWrites grading.** Some checks treat `retrywrites=false` as the standard, others only ask that `retryWrites=true` be logged as a decision, and some audits say both (5 audits assert both `retryWrites=true` and `retryWrites=false`). Only the first is right: Azure DocumentDB does not support retryable writes, so `retrywrites=false` is required, not a recommendation or a per-sample choice (see Resolved below).
+5. **Inconsistent retryWrites grading.** Some checks treat `retrywrites=false` as the sample configuration, others only ask that `retryWrites=true` be logged as a decision, and some audits say both (5 audits assert both `retryWrites=true` and `retryWrites=false`). Grade consistency with the specified sample configuration separately from observed runtime failure. Neither a true/omitted option nor absence of the word “required” establishes a functional violation (see the 2026-11-30 editorial decision below).
 
 The existing prompt rules state the intent but nothing enforces it: `audit_app()` only rewrites URLs, with no status downgrade or de-duplication.
 
@@ -36,11 +38,20 @@ The proposed "fixes" would make samples wrong for the product (logging a request
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 ### `prompts/practice_discovery.md`
 
 Replace the first bullet under **Rules** ("Keep the two kinds of evidence apart. ...") with:
 
-> A prior belief is `prior_knowledge_confirmed` only when the source is an Azure DocumentDB page (`learn.microsoft.com/azure/documentdb/...`, `learn.microsoft.com/documentdb/...`, or a page under `learn.microsoft.com/azure/cosmos-db/mongodb/vcore/`, the service's former name), the open-source DocumentDB docs, or an installed skill. Any other page under `learn.microsoft.com/azure/cosmos-db/` (NoSQL, RU-based MongoDB API), a MongoDB Atlas page or an Amazon DocumentDB page never confirms a belief: the belief stays `prior_knowledge_only`, and you may cite the page in `how_found`. When you write a `practice`, use this service's vocabulary: CPU, memory, IOPS, connection and storage metrics (not RU or request charge); a version field in a conditional update (not `_etag` / If-Match); document size and working-set growth (not RU spikes); application-level retry of idempotent writes on transient errors such as connection errors and code 50 `ExceededTimeLimit` (not RU throttling with 16500 / 429 / `RequestRateTooLarge` / Retry-After, which Azure DocumentDB never returns, and not driver retryable writes, which the service does not support).
+> A prior belief is `prior_knowledge_confirmed` only when the source is an Azure DocumentDB page (`learn.microsoft.com/azure/documentdb/...`, `learn.microsoft.com/documentdb/...`, or a page under `learn.microsoft.com/azure/cosmos-db/mongodb/vcore/`, the service's former name), the open-source DocumentDB docs, or an installed skill. Any other page under `learn.microsoft.com/azure/cosmos-db/` (NoSQL, RU-based MongoDB API), a MongoDB Atlas page or an Amazon DocumentDB page never confirms a belief: the belief stays `prior_knowledge_only`, and you may cite the page in `how_found`. When you write a `practice`, use this service's vocabulary: CPU, memory, IOPS, connection and storage metrics (not RU or request charge); a version field in a conditional update (not `_etag` / If-Match); document size and working-set growth (not RU spikes); application-level retry of idempotent writes on transient errors such as connection errors and code 50 `ExceededTimeLimit` (not RU throttling with 16500 / 429 / `RequestRateTooLarge` / Retry-After, which Azure DocumentDB never returns; keep application retry guidance independent of the sample’s retryWrites setting).
 
 ### `prompts/auditor.md`
 
@@ -50,7 +61,7 @@ Add to **Step 2: check the app against each practice** (under "Practices: reconc
 > - Grade only practices tied to a feature the app implements or the starter prompt explicitly asks for. A practice about vector indexes, embeddings, semantic caching, TTL, change streams or transactions in an app that does not use them is `not_applicable`; put the suggestion in `fix` prefixed "Optional accelerator:" so the report lists it without counting it as a violation.
 > - A practice worded conditionally ("where appropriate", "if you need", "consider", "optionally") is advisory. It is never `violated`; use `not_applicable` with the suggestion in `fix`.
 > - Do not use RU, request charge, `_etag`, If-Match, Retry-After, 429, 16500, `TooManyRequests` or `RequestRateTooLarge` in a practice, evidence or fix; these are Azure Cosmos DB RU-API concepts, and a check that needs them is a sign the source is about that service. Azure DocumentDB has no request-unit throttling and never returns 16500 or 429 to a MongoDB client (its troubleshooting table lists no throttling code and the engine has none). Resource pressure appears as latency, timeouts (code 50 `ExceededTimeLimit`; raise `maxTimeMS` or narrow the query) and, when the backend connection limit is exhausted, code 261 `TooManyLogicalSessions` ("There are too many open connections."), which means reduce connections, not back off and retry. A practice about handling throttling is therefore `not_assessable`.
-> - Every Azure DocumentDB connection string must carry `retrywrites=false`; this is a requirement, not a recommendation. If a sample sets `retryWrites=true` (or omits the option, since drivers default to true), mark it `violated` once, under connection handling, and do not also list it as an audit-trail or decision-logging gap. Use this reason in `fix`: "Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys)." Do not claim that `retryWrites=true` causes connection errors; that is not established.
+> - Check the documented sample contract: preserve the issued URI for the intended endpoint/auth mode, keep explicit `retrywrites=false` in canonical examples where specified, avoid contradictory constructor overrides and duplicate URI options. Record a mismatch as configuration inconsistency, separately from any independently observed runtime failure. A true or omitted option alone is not an automatic functional `violated` result; do not infer connection failure or data duplication. Do not reward the word “required” or penalize its absence. Keep application-level retry, idempotency and ambiguous-outcome checks independent, and merge duplicate configuration findings once under connection handling.
 > - Before you return, merge checks that state the same recommendation under different topics; keep one and cite both discovery ids in `evidence`.
 
 ### `factory/agents/auditor.py` (`audit_app`, after the URL rewrite loop and before the `return`; add `import re`, and `PracticeCheck` to the `..models` import)
@@ -83,6 +94,8 @@ checks = list(seen.values())
 
 ### `tests/`
 
+Future evaluator fixtures must cover explicit false, true, omitted, mixed-case duplicate options and constructor precedence. Verify configuration-mismatch classification without fabricated runtime failures, and identical grading with or without the word “required”. Apply the corrected evaluator identically to baseline A and treatment B; preserve historical H and its scores (see [RETRY-IMPACT-PLAN.md](../../../loop/RETRY-IMPACT-PLAN.md)). These are proposed tests, not harness changes or executed tests.
+
 Add one unit test that feeds an `AuditReport` with a Cosmos-sourced `violated` check, a `violated` "handle 429 / RequestRateTooLarge throttling" check sourced to an Azure DocumentDB page, and a duplicated $jsonSchema pair, and asserts two `not_assessable` checks and one surviving merged check.
 
 ## Evidence
@@ -96,7 +109,7 @@ Add one unit test that feeds an `AuditReport` with a Cosmos-sourced `violated` c
 
 ## Resolved
 
-retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 
 16500 / HTTP 429 throttling: settled 2026-11-25 from engine source, see findings/phase4/DECISIONS.md (Throttling and transient errors). Azure DocumentDB never returns 16500 / 429 / `TooManyRequests` / `RequestRateTooLarge` to a MongoDB client: 16500 is a request-unit error of the RU-based Azure Cosmos DB for MongoDB, the Azure DocumentDB troubleshooting page's Error Codes table lists no throttling code, the open-source engine at commit a5f1636 has no code 16500 in `error_mappings.csv`, `documentdb_errors.csv` or `pg_documentdb_gw/include/all_error_mappings_oss_generated.csv` and no rate-limiting path in the gateway, and no agent received a throttling error in 120 runs; the documented resource-pressure signals are timeouts and latency (120-second default query limit, code 50 `ExceededTimeLimit`, which the managed-service test of 2026-11-25 confirmed for `maxTimeMS` expiry, never `MaxTimeMSExpired`; ENGINE-TESTS.md, Managed service), and the only admission-style error is 261 `TooManyLogicalSessions` on connection exhaustion, which the gateway does not retry. Sources: https://learn.microsoft.com/en-us/azure/cosmos-db/mongodb/error-codes-solutions (row 16500, RU-based API); https://learn.microsoft.com/en-us/azure/documentdb/troubleshoot-common-issues (Error Codes table); https://learn.microsoft.com/en-us/azure/documentdb/limitations (MongoDB execution limitations); github.com/documentdb/documentdb @ a5f1636269e5062fa22a24bfa4d58d3cc92a0bc7 (mapping CSVs; `responses/pg.rs:277-295`, `:507-511`; `error.rs:518-521`; `query_dispatch.rs:75-143`); the 120 run folders under `runs/`. Consequence for this filing: bare `429`, `16500` and `TooManyRequests` join `_BANNED`, and the auditor rule names the signals that do exist.
 

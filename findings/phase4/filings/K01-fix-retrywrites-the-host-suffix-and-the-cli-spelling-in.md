@@ -14,6 +14,8 @@ open_questions: 0
 
 # Fix retryWrites and the host suffix in the kit (one canonical connection string)
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 The kit disagrees with itself, and with the string the portal and Learn publish, on the one value every builder copies. At commit 4f41c15:
@@ -52,7 +54,7 @@ mongodb+srv://<username>:<password>@<cluster-name>.mongocluster.cosmos.azure.com
 >
 > **Two valid hosts.** The portal offers two strings: **Self (always this cluster)** on `<cluster>.mongocluster.cosmos.azure.com` and **Global read-write** on `<cluster>.global.mongocluster.cosmos.azure.com`. On a single cluster they are interchangeable. If the cluster has or may get a cross-region replica, use the Global read-write string for writes so that a promotion needs no code change; the Self string of the old primary becomes read-only after promotion. Replica clusters expose only a Self string. In-region HA failover changes neither. (Learn: how-to-connect-role-based-access-control, "Get cluster credentials"; how-to-cluster-replica, "Use connection strings"; tutorial-nodejs-mongoose, "Verify the cluster from a terminal".)
 >
-> Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys).
+> Keep the example’s explicit `retrywrites=false` setting and the connection settings returned for the selected endpoint. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys).
 >
 > **This is not Azure Cosmos DB for MongoDB (RU).** There is no explicit port and no replica-set name: the cluster host is an SRV name only, with no A record, so a `mongodb://` string with the cluster host does not resolve. `replicaSet=globaldb`, `ssl=true`, port `10255`, `appName=@<account>@` and hosts ending in `.mongo.cosmos.azure.com` belong to that separate service and must not be carried over.
 >
@@ -61,7 +63,7 @@ mongodb+srv://<username>:<password>@<cluster-name>.mongocluster.cosmos.azure.com
 **2. `skills/driver/driver-singleton-client.md` line 26:**
 
 ```js
-new MongoClient(uri, { maxPoolSize: 50, retryWrites: false }) // required: Azure DocumentDB does not support retryable writes (see documentdb-connection)
+new MongoClient(uri, { maxPoolSize: 50, retryWrites: false }) // sample setting: matches the connection example (see documentdb-connection)
 ```
 
 **3. `skills/security/security-tls-required.md` line 26:** `retryWrites: true` -> `retryWrites: false` (same comment).
@@ -72,7 +74,7 @@ new MongoClient(uri, { maxPoolSize: 50, retryWrites: false }) // required: Azure
 DOCUMENTDB_URI=mongodb+srv://<user>:<password>@<cluster>.mongocluster.cosmos.azure.com/?tls=true&authMechanism=SCRAM-SHA-256&retrywrites=false&maxIdleTimeMS=120000
 ```
 
-**5. `skills/azure-deployment/SKILL.md` lines 288-291:** keep `retrywrites=false`. Replace the rationale sentence with the canonical one-liner (findings/phase4/DECISIONS.md): "Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys)." The current sentence's claim that leaving the driver default causes connection errors is not established and must be dropped. On line 288, replace `<cluster>.global.mongocluster.cosmos.azure.com` with the plain `<cluster>.mongocluster.cosmos.azure.com` so the file matches `connection/SKILL.md`, `mcp-setup/SKILL.md`, README.md, GEMINI.md, install.sh and install.ps1, and add one sentence pointing to the Self / Global read-write note in item 1 (either string works on a single cluster; use Global read-write for writes when a replica exists; never construct the host from the cluster name).
+**5. `skills/azure-deployment/SKILL.md` lines 288-291:** keep `retrywrites=false`. Delete the requirement/support-status rationale sentence; do not replace it with an optional/harmless claim (see the 2026-11-30 decision in findings/phase4/DECISIONS.md). The current sentence's claim that leaving the driver default causes connection errors is not established and must be dropped. On line 288, replace `<cluster>.global.mongocluster.cosmos.azure.com` with the plain `<cluster>.mongocluster.cosmos.azure.com` so the file matches `connection/SKILL.md`, `mcp-setup/SKILL.md`, README.md, GEMINI.md, install.sh and install.ps1, and add one sentence pointing to the Self / Global read-write note in item 1 (either string works on a single cluster; use Global read-write for writes when a replica exists; never construct the host from the cluster name).
 
 **6. `skills/security/security-entra-rbac.md` line 15:** `.mongocluster.documentdb.azure.com` -> `.mongocluster.cosmos.azure.com` in the Incorrect sample (one line). Open PR #14 rewrites this file with the correct suffix; if #14 merges first, drop this item at rebase. Everything else in that file (the `readWrite` role, the placeholder OIDC example) stays with #14 / K03.
 
@@ -80,7 +82,7 @@ Not in this PR:
 - The `az documentdb mongo-cluster restore` typo in `skills/storage/storage-premium-ssdv2-limitations.md` line 28 (from draft 040). The reviewer merged the CLI-group fixes into draft 004, so it lands in K02, which replaces the whole restore block (including the stale trailing comment).
 - Adding `az documentdb mongocluster create` / `list-connection-strings` steps and an RU-contrast callout to `azure-deployment/SKILL.md` (draft 040, item 7) goes in the CLI-group PR (K02) and the naming PR (K14).
 - Renaming "Cosmos DB for MongoDB vCore" and the `learn.microsoft.com/azure/cosmos-db/mongodb/vcore/` links in `skills/data-modeling/` (draft 040 follow-up) goes in K14.
-- A kit CI check that rejects host suffixes and `retryWrites` values that disagree with the canonical string (reviewer's missing theme) would keep this from regressing; it is a separate change.
+- A kit CI check that detects host suffixes and `retryWrites` values inconsistent with the specified sample string (configuration consistency, not a platform requirement) (reviewer's missing theme) would keep this from regressing; it is a separate change.
 - `benchmarks/documentdb-sdk-skills/tasks/orders-api-python/environment/reference/app.py` sets `retryWrites=True`; it should be changed to `False` for the same reason (separate change).
 
 After this change every `retryWrites` value and every host suffix in connection strings and `MongoClient` options objects under `skills/` agrees with the published string, every default snippet shows the plain Self host, and `connection/SKILL.md` explains when the Global read-write host is the better choice.
@@ -96,7 +98,7 @@ After this change every `retryWrites` value and every host suffix in connection 
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - Host form (`.global.` vs plain): settled from Learn, no SME needed (DECISIONS.md, SME topic 3). Both hosts are valid: the plain host is the portal's "Self (always this cluster)" string and `.global.` is the "Global read-write" string; "In a single-cluster configuration, you can use either connection string indiscriminately", the Global read-write string keeps writes working across a replica promotion and exists only on the primary, replica clusters expose only Self strings, and the host must be taken from the returned connection string rather than constructed from the cluster name. Kit default snippets show the plain host with that one-line note. The managed test of 2026-11-25 (one cluster, no replica) observed both hosts resolving, authenticating and taking writes, with writes through either host visible through the other; `list-connection-strings` returned `GlobalReadWrite` first and `Self` second; every service-issued string carried `retrywrites=false&maxIdleTimeMS=120000`; and each cluster host is an SRV name with no A record (ENGINE-TESTS.md, Managed service; DECISIONS.md, topic 3). Sources: https://learn.microsoft.com/en-us/azure/documentdb/how-to-connect-role-based-access-control ("Get cluster credentials"); https://learn.microsoft.com/en-us/azure/documentdb/how-to-cluster-replica#use-connection-strings; https://learn.microsoft.com/en-us/azure/documentdb/how-to-private-link; https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose; https://learn.microsoft.com/en-us/training/modules/create-configure-azure-documentdb-cluster/3-connect-to-cluster.
 - `security-entra-rbac.md` suffix and PR #14: DECISIONS.md (SME topic 3, kit statements contradicted by a source) records that `security-entra-rbac.md:15` carries the same non-existent `.mongocluster.documentdb.azure.com` suffix as `local-env-driven-config.md:68` and should be added to K01; it lands here as item 6, to be dropped at rebase if #14 merges first. Source: DECISIONS.md, host-forms section; https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose ("Azure DocumentDB hostnames use the `mongocluster.cosmos.azure.com` domain").
 

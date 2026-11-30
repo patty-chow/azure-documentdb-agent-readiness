@@ -1,6 +1,20 @@
 # Phase 4 filings: consolidated issues and pull requests
 
-44 filings in `findings/phase4/filings/`, each merging the overlapping drafts the reviewer identified (see REVIEW.md); first-pass filings that were merged again are archived in `filings/merged/`. 25 carry status `needs_sme`: a claim in them needs an engineering or docs owner's answer before it goes public; the open questions are listed inside each file. Nothing has been filed. Sample counts come from one experiment run of 100 prompts and are stated as such in every filing.
+44 filings in `findings/phase4/filings/`, each merging the overlapping drafts the reviewer identified (see REVIEW.md); first-pass filings that were merged again are archived in `filings/merged/`. 25 carry status `needs_sme`: a claim in them needs an engineering or docs owner's answer before it goes public; the open questions are listed inside each file. Historical snapshot: nothing had been filed when this index was generated; this is not the current publication state. Sample counts come from one experiment run of 100 prompts and are stated as such in every filing.
+
+
+## Editorial alignment and publication state — 2026-11-30
+
+The [alignment ledger](EDITORIAL-ALIGNMENT.md) records the 22 revised active proposal bodies and
+maps six existing Kit/MCP PRs to their narrower published scopes. The tables below retain all
+44 original IDs, status, sample counts and question counts; they are proposal metadata, not a
+live shipping or approval ledger. No unrelated SME question is closed by the wording update.
+All twelve harness filings retain the owner hold. The other 22 active bodies, 135 historical
+drafts, merged archive and experiment/test evidence are unchanged.
+
+This index was patched manually. Do not regenerate it with `loop/phase4_filings.py` without
+preserving this annotation and reconciling publication state; no generator or harness code was
+changed by this planning revision.
 
 ## The readiness pipeline (abinav2307/azure-documentdb-agent-readiness): ON HOLD, nothing is filed against the harness for now (owner decision 2026-11-25); share with its owner informally
 

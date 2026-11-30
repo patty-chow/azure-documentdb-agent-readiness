@@ -244,3 +244,26 @@ Drafts are in /Users/julietai/claude/azure-documentdb-agent-readiness/findings/p
 | 01 | P3 | drop | note-only | 1 | No action: stale mongodbClusters / azurerm_mongodb_cluster prior already corrected by the Agent Kit and Learn quickstarts | [011-recalls-mongoclusters-under-stale-cosmos-db-for-mongodb-vcor.md](drafts/011-recalls-mongoclusters-under-stale-cosmos-db-for-mongodb-vcor.md) |
 | 06 | P3 | drop | note-only | 1 | dotnet listed as a missed accelerator for a Python-only sample (model speculation; no action) | [065-dotnet-sdk-listed-as-missed-accelerator-without-any-net-requ.md](drafts/065-dotnet-sdk-listed-as-missed-accelerator-without-any-net-requ.md) |
 | 12 | P3 | drop | note-only | 1 | Multi-tenant isolation pattern (tenantId-enforcing Mongoose plugin + isolation tests): no action | [129-multi-tenant-isolation-patterns-tenantid-enforcement-and-iso.md](drafts/129-multi-tenant-isolation-patterns-tenantid-enforcement-and-iso.md) |
+
+
+## Current active-plan annotation — 2026-11-30
+
+The 135-draft table and reviewer text above are a historical snapshot, including “Nothing has
+been filed” and the old request to settle retryWrites as a platform requirement. They are not
+current filing instructions. Preserve them and the draft bodies as evidence of the original plan.
+
+The [current decision](DECISIONS.md#current-editorial-override--2026-11-30) preserves explicit
+false examples and service-returned settings without a required/optional/support-status or
+no-deduplication rationale. The [alignment ledger](EDITORIAL-ALIGNMENT.md) identifies the 22
+active-body revisions and maps existing, narrower public PRs; it does not claim that all 22
+proposals shipped. The other 22 active bodies remain unchanged. All unrelated SME questions
+and twelve harness-owner holds remain. Runtime retry, idempotency, ambiguous outcomes and
+security checks are independent of this editorial decision.
+
+Follow the [future impact plan](../../loop/RETRY-IMPACT-PLAN.md) only after separate execution
+approval: preserve historical H, use the same corrected evaluator for A and B, and generate fresh
+outputs with equal prompts/model/budgets rather than resuming or skipping old runs. No rerun,
+model/cloud operation or harness implementation is part of this revision.
+
+This annotation is a manual planning patch. `loop/phase4_plan.py` rebuilds this document and can
+clobber it; do not run that generator without preserving the annotation. Its code is unchanged.

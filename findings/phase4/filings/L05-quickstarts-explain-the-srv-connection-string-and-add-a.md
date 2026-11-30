@@ -16,6 +16,8 @@ open_questions: 2
 
 **Pages:** [quickstart-python](https://learn.microsoft.com/azure/documentdb/quickstart-python), [quickstart-nodejs](https://learn.microsoft.com/azure/documentdb/quickstart-nodejs) (JS and TS pivots), [how-to-connect-role-based-access-control](https://learn.microsoft.com/azure/documentdb/how-to-connect-role-based-access-control) (source repo MicrosoftDocs/nosql-docs-pr).
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 - **The quickstarts paste the `mongodb+srv://` string into code with no explanation.** "Get cluster credentials" is portal-only: it does not mention `az documentdb mongocluster list-connection-strings` (`documentdb` extension) or warn that Azure Cosmos DB for MongoDB (RU) strings (`:10255`, `replicaSet=globaldb`) do not work here. The code hard-codes `<your-cluster-name>.global.mongocluster.cosmos.azure.com` while the text says to copy "the Connection string field", although the portal shows two fields (Self (always this cluster) and Global read-write) and the mongosh, Cloud Shell and training-unit pages use the plain `<cluster>.mongocluster.cosmos.azure.com` host. Neither form is wrong; no quickstart says that two exist or when each one matters.
@@ -42,6 +44,15 @@ In one experiment run, gpt-5-mini built 100 sample apps (Node `mongodb`, Mongoos
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 **1. Quickstarts, "Get cluster credentials":**
 - Add the CLI command, `az documentdb mongocluster list-connection-strings`. It returns `GlobalReadWrite` first and `Self` second, plus `GlobalMicrosoftEntraId` and `MicrosoftEntraId` (`MONGODB-OIDC`, no credentials) once Entra ID is enabled, so pick a string by `name`, not by position.
 - Add a table for each part of the string:
@@ -49,9 +60,9 @@ In one experiment run, gpt-5-mini built 100 sample apps (Node `mongodb`, Mongoos
   - Host: `<cluster>.mongocluster.cosmos.azure.com` (the portal's Self string) or `<cluster>.global.mongocluster.cosmos.azure.com` (the Global read-write string). On a single cluster the two are interchangeable. If the cluster has or may get a cross-region replica, use the Global read-write string for writes so that a promotion needs no code change; the old primary's Self string becomes read-only after promotion, and replica clusters expose only a Self string. Never construct the host from the cluster name; use the string the portal, CLI or REST API returns.
   - `tls=true`: required.
   - `authMechanism=SCRAM-SHA-256`: native auth (`MONGODB-OIDC` for Entra ID).
-  - `retrywrites=false`: required. Proposed text: "Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys)."
+  - `retrywrites=false`: the explicit value used by this example; retain the settings returned for the selected endpoint.
   - `maxIdleTimeMS=120000`: recommended.
-- Explain why `retrywrites=false` is required, with the de-duplication reason (documentdb/documentdb#767). Every quickstart carries the setting today, but no Learn page explains it.
+- Keep the connection-setting description factual and sample-scoped; do not add a required/optional/unsupported or de-duplication rationale.
 - Add a Note: "Connection strings from Azure Cosmos DB for MongoDB (RU) do not work with Azure DocumentDB clusters." Tell readers to copy the string from the portal or the CLI, and link the RBAC how-to's "Get cluster credentials" option table.
 - Make the code and the text agree on the host: either keep the hard-coded `.global.` host and add the one-sentence Self/Global explanation above, or switch to the plain host so the quickstarts match mongosh, Cloud Shell, the training unit and the REST API's default connection string. Name both portal fields (Self (always this cluster), Global read-write) wherever the reader is told to copy "the Connection string field".
 
@@ -77,7 +88,6 @@ In one experiment run, gpt-5-mini built 100 sample apps (Node `mongodb`, Mongoos
   - The identity is unregistered (code 18, "External identity is not present in the system.").
   - The scope is wrong.
   - The callback sends no token (code 18, "JWT token missing from OIDC payload").
-  - `retryWrites` was dropped or set to `true`: Azure DocumentDB does not support retryable writes; the server does not de-duplicate a retried write (documentdb/documentdb#767), so a retried non-idempotent write can be applied twice. Keep `retrywrites=false`.
   - `ALLOWED_HOSTS` is missing or wrong (Node.js, and PyMongo 4.7.0 to 4.10.1): the Node driver validates `ALLOWED_HOSTS` after SRV resolution for every custom `OIDC_CALLBACK`, and its default list has no Azure domain, so a connection without it fails with `MongoInvalidArgumentError: Host '...' is not valid for OIDC authentication with ALLOWED_HOSTS of ...`; PyMongo 4.7.0 to 4.10.1 fail with `ConfigurationError` "Refusing to connect to ..., which is not in authOIDCAllowedHosts". Use `['*.mongocluster.cosmos.azure.com']`, or PyMongo 4.11 or later.
 - Cross-link back to the quickstarts.
 - Other fixes on the same page that a reader choosing an authentication method hits:
@@ -101,7 +111,7 @@ Out of scope here:
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - Driver minimums: settled 2026-11-25 (DECISIONS.md, SME topic 4, items 4.1 to 4.4). The `MONGODB-OIDC` floors are PyMongo 4.7, Node.js driver 6.7.0, Java driver 5.1 and .NET driver 2.25.0, from the drivers' own changelogs and releases; Learn publishes no floor today. Sources: https://raw.githubusercontent.com/mongodb/mongo-python-driver/master/doc/changelog.rst (4.7.0); https://github.com/mongodb/node-mongodb-native/releases/tag/v6.7.0; https://github.com/mongodb/mongo-java-driver/releases/tag/r5.1.0 and MongoCredential.java (`@since 5.1`); https://github.com/mongodb/mongo-csharp-driver/releases/tag/v2.25.0. Which versions the quickstarts were tested with stays open in filing L01, not here. **Qualified by the managed test (2026-11-25):** with a custom callback, PyMongo 4.6.3 cannot use a callback at all, 4.7.0 to 4.10.1 refuse an Azure host unless `ALLOWED_HOSTS` is set, and 4.11 and later connect without it (4.7.0, 4.10.1, 4.11 and 4.20.2 were run; the other releases are inferred from a source check), so the page states PyMongo 4.11, or 4.7 with `ALLOWED_HOSTS`; Node 6.6.0 rejects `OIDC_CALLBACK`, and 6.7.0 and 7.9.1 connect only with `ALLOWED_HOSTS`; this was on server version 8.0 (5.0, 6.0 and 7.0 not tested), and Java and .NET were not tested (ENGINE-TESTS.md, Managed service; DECISIONS.md topics 4 and 5).
 - `ALLOWED_HOSTS`: settled 2026-11-25 (DECISIONS.md, SME topics 3 and 5). Both `*.azure.com` (RBAC page) and `*.mongocluster.cosmos.azure.com` (Mongoose tutorial, MCP README) match both host forms because a leading `*.` matches nested subdomains; the tighter pattern is the better default and the pages should agree. The Node driver checks the list after SRV resolution for custom callbacks and rejects Azure hosts without it; PyMongo 4.11 and later do not check it for machine callbacks, but 4.7.0 to 4.10.1 do (corrected by the managed test, which also saw both patterns work with Node 6.7.0 and 7.9.1; ENGINE-TESTS.md, Managed service; DECISIONS.md topic 5). Sources: https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose ("Connect Mongoose to Azure DocumentDB", troubleshooting); https://github.com/mongodb/specifications/blob/master/source/auth/auth.md (ALLOWED_HOSTS); https://github.com/mongodb/node-mongodb-native/blob/main/src/mongo_client.ts and src/utils.ts (hostMatchesWildcards); https://github.com/mongodb/mongo-python-driver/blob/master/pymongo/auth_oidc_shared.py.
 - `global` host: settled 2026-11-25 (DECISIONS.md, SME topic 3). The `.global.` host is never required: on a single cluster the Self and Global read-write strings are interchangeable; use the Global read-write string for writes on a cluster that has or may get a cross-region replica so a promotion needs no code change; replica clusters expose only Self strings; take the host from the returned connection string, never construct it. Sources: https://learn.microsoft.com/en-us/azure/documentdb/how-to-connect-role-based-access-control ("Get cluster credentials"); https://learn.microsoft.com/en-us/azure/documentdb/how-to-cluster-replica#use-connection-strings; https://learn.microsoft.com/en-us/azure/documentdb/cross-region-replication; https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose ("Verify the cluster from a terminal"); https://learn.microsoft.com/en-us/training/modules/create-configure-azure-documentdb-cluster/3-connect-to-cluster. Confirmed on one cluster with no replica by the managed test of 2026-11-25: the `.global.` host resolves, authenticates and takes writes, data written through either host is visible through the other, both hosts are SRV-only (no A record), and `list-connection-strings` returns `GlobalReadWrite` first and `Self` second; a replica's list was not tested (ENGINE-TESTS.md, Managed service; DECISIONS.md topic 3).

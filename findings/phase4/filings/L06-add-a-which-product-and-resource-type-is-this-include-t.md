@@ -17,6 +17,8 @@ open_questions: 1
 
 Out of scope for this Learn item: the `az cosmosdb mongocluster` reference (generated from `Azure/azure-cli-extensions`, `cosmosdb-preview`; filed as X01) and the ARM schema reference / Azure Verified Module labels, which have their own source repositories. The ARM and AVM changes are listed under "Related changes in other repositories" below and still need to be filed with those owners.
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 A reader, human or AI agent, whose idea of "Azure DocumentDB" predates the rename tends to use the Azure Cosmos DB control plane. Learn doesn't correct them where they land:
@@ -43,6 +45,15 @@ Later in the build, the audit stage logged 57 doc-gap findings on this theme acr
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 ### 1. New include: `includes/which-product-is-this.md`
 
 Insert it directly under the H1 intro paragraph of every page listed above. Suggested text:
@@ -60,10 +71,8 @@ Insert it directly under the H1 intro paragraph of every page listed above. Sugg
 > | Authentication | Native (SCRAM-SHA-256) users or Microsoft Entra ID | Account keys or Entra ID |
 >
 > Copy your connection string from **Connection strings** in the portal (Cluster > Settings > Connection strings), or from `az documentdb mongocluster list-connection-strings` (pick the entry by `name`; `GlobalReadWrite` is listed first and `Self` second), and pass it to your MongoDB driver unchanged. It uses the `mongodb+srv` scheme and includes `tls=true`, `authMechanism=SCRAM-SHA-256`, `retrywrites=false` and `maxIdleTimeMS=120000`; the Microsoft Entra ID strings, listed once Entra ID is enabled, use `authMechanism=MONGODB-OIDC` and carry no credentials. Don't split out the host and port, and don't add `replicaSet`: the cluster hosts are SRV names with no A record, so a `mongodb://` string with the cluster host fails. On a single cluster the Self string and the Global read-write string are interchangeable. If the cluster has or may get a cross-region replica, use the Global read-write string for writes so that a promotion needs no code change; the Self string of the old primary becomes read-only after promotion. Replica clusters expose only a Self string. Never construct the host from the cluster name; use the string the portal, CLI or REST API returns.
->
-> Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys).
 
-The last paragraph of the include is an explicit ask: explain why `retrywrites=false` is required, with the de-duplication reason. No Learn page (limitations, compatibility, connect, quickstarts) states the reason today, so keep this paragraph even if the comparison table is trimmed. Don't describe `retrywrites=false` as a recommendation or a sample choice, and don't claim that `retryWrites=true` causes connection errors; that isn't established.
+The include deliberately stops at product/endpoint disambiguation and the copied connection settings. Do not append a requirement/support-status rationale or a blanket optional/harmless claim for retryWrites. Application retry guidance belongs in its own scoped reference.
 
 ### 2. Overview: move "Naming and history" up
 
@@ -110,7 +119,7 @@ Run folders from the experiment:
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - Global read-write host: answered 2026-11-25, see findings/phase4/DECISIONS.md (host forms, SME topic 3; settled from Learn, no SME needed). The portal offers two connection strings, **Self (always this cluster)** on `<cluster>.mongocluster.cosmos.azure.com` and **Global read-write** on `<cluster>.global.mongocluster.cosmos.azure.com`; on a single cluster either works, the global string exists only on the primary and keeps writes working across a replica promotion, replica clusters expose only a Self string, and the host must be taken from the returned connection string rather than built from the cluster name. The table now shows both; the earlier wording "for clusters with replicas" was imprecise because every primary cluster has a Global read-write string. Sources: Learn how-to-connect-role-based-access-control ("Get cluster credentials"), how-to-cluster-replica#use-connection-strings, how-to-private-link, how-to-cross-region-replica-portal, training unit create-configure-azure-documentdb-cluster/3-connect-to-cluster, tutorial-nodejs-mongoose. The managed test of 2026-11-25 confirmed this on one cluster with no replica: the `.global.` host resolves, authenticates and takes writes, data written through either host is visible through the other, both hosts are SRV-only (no A record), and `list-connection-strings` returns `GlobalReadWrite` first and `Self` second; a replica was not tested (ENGINE-TESTS.md, Managed service; DECISIONS.md topic 3).
 - Production guidance in the Bicep/Terraform note: answered 2026-11-25, see findings/phase4/DECISIONS.md (CLI, IaC and server versions, SME topic 11). Enable HA with `highAvailability.targetMode: 'ZoneRedundantPreferred'`: the resource provider's HighAvailabilityMode contract documents `Disabled` as "not recommended for production" and `ZoneRedundantPreferred` as preferring zone redundancy and falling back to same-zone, and the azurerm provider exposes only those two values. Name M30 or higher as production tiers: M10, M20 and M25 are burstable dev/test tiers with one physical shard and no in-region HA, a cluster scaled to M30 or higher can't go back to them, and the FAQ calls M30 and larger the production tiers. Whether an explicit `SameZone` request is accepted today stays open, so the note doesn't name it. Sources: Azure/azure-rest-api-specs MongoCluster.tsp (HighAvailabilityMode) and stable/2026-09-01 mongoCluster.json; Learn compute-storage, limitations (Tier limits), high-availability, how-to-scale-cluster, faq; Azure DocumentDB pricing page; terraform-provider-azurerm mongo_cluster r_schema.go.
 

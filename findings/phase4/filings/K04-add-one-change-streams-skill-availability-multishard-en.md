@@ -18,6 +18,8 @@ open_questions: 7
 
 # Add one change-streams skill: availability, multishard enablement, limitations and a durable resume-token consumer
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 No skill in the kit mentions change streams. `grep -riE "change ?stream|resumeAfter|resume token|\.watch\(|startAtOperationTime|pre-?image"` over `skills/`, `docs/`, `knowledge-base/` and `AGENTS.md` (commit 4f41c15) returns nothing. The only hits are test fixtures under `scenarios/ecommerce-advanced/` (plus one README line in `scenarios/ecommerce/` pointing to them), which agents do not load as guidance. `skills/driver/` has one rule (`driver-singleton-client.md`), and `docs/SKILLS.md` describes it as "singleton client, pooling".
@@ -41,6 +43,15 @@ These counts come from one experiment run: 100 Azure DocumentDB sample prompts, 
 "Watch a collection and react" is one of the most common shapes of sample an agent is asked to build. The tutorial-style consumer works in a demo but loses events without any error after a restart or failover.
 
 ## Proposed change (one PR)
+
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
 
 The facts below (multishard change streams and `updateDescription` are preview, the Rebalancer conflict, the 400 MB active change log, the 35-day historical window, no enablement step on single-shard clusters) are settled from the Learn change-streams page (ms.date 2026-11-16), the experiment runs and the managed test of 2026-11-25 (one shard, no feature enabled; ENGINE-TESTS.md, "Managed service"); see `findings/phase4/DECISIONS.md`, change streams. What is still open (the error for a real token that has aged out of the log, the `previewFeatures` value for the multishard toggle, GA status of single-shard change streams, the per-tier historical window, the reverse-order Rebalancer behaviour, `resumeAfter` across the 400 MB boundary, and how `updateDescription` is turned on and its aggregation-pipeline exclusion) is written into the rules as "undocumented; do this instead" so the PR does not block on them.
 
@@ -136,7 +147,7 @@ Notes in the rule:
 - Checkpoint after each event, or after each small batch when throughput is high.
 - Delivery is at-least-once, because events after the last checkpoint come again. Make handlers idempotent by keying on the document (`documentKey._id` with the event's `wallTime`, or with a version field the app maintains if one document can change twice within a millisecond), not on the resume token: on the service the same change carried different `_id` values in different streams, so `change._id` is a stream position, not an event identity (managed test, 2026-11-25).
 - Write the checkpoint as an ordinary acknowledged write, after the side effect.
-- Keep `retrywrites=false` in the connection string; it is required, not a sample choice. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Because the driver does not retry writes, a transient failure on the outbox or checkpoint write surfaces as an error; the loop reopens from the last checkpoint, and the outbox upserts keyed on the document and event time make the replay safe. Do not set `retryWrites: true` to work around this.
+- Keep the example’s explicit `retrywrites=false` setting and service-returned connection settings. If an outbox or checkpoint write fails, the loop reopens from the last durable checkpoint; idempotent outbox upserts make replay safe. Preserve acknowledgment, checkpoint ordering and ambiguous-outcome handling regardless of the retryWrites value; changing the option is not a substitute for these protections.
 - Learn says cursors must be reopened after failover and that resume still works. The loop does exactly this. The reliability page says in-flight requests that were not acknowledged before an HA failover can fail and must be retried by the client; no error code is documented for that window, so treat connection errors during failover as transient.
 - Persist both `change._id` and a start time. Events on the service carry no `clusterTime` and write replies carry no `operationTime`, so the loop stores a timestamp built from the event's `wallTime` (whole seconds, so a fallback replay can repeat a few events, which the idempotent outbox absorbs); `startAtOperationTime` replayed missed events on the service. Standard change streams are limited to events in the active 400 MB change log; once rotated, older entries are archived, and historical change streams retrieve the archived logs transparently so a stream can be replayed or resumed from a past timestamp. Resuming inside the active log is cheap; a historical replay costs more (run large replays when traffic is low, and keep extra storage on clusters of 128 GB or less). Learn's only historical example uses `startAtOperationTime`, and whether `resumeAfter` alone crosses the 400 MB boundary is not stated, which is why the loop falls back to the stored start time.
 - Historical recovery reaches back up to 35 days or the cluster initialization point, whichever is earlier (Learn ties it to PITR log integration; backups are retained 35 days on M30+ and 7 days on burstable tiers, and the page does not say whether the window shrinks on burstable tiers). Pre-images are not available when processing historical logs. Beyond the replay window, alert an operator.
@@ -187,7 +198,7 @@ Not in this PR: the workflow-run and agent-memory rules from draft 093 (a separa
 
 ## Resolved
 
-retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 
 400 MB active change log: settled 2026-11-25 (documented). Standard change streams are limited to events in the active 400 MB change log; once rotated, entries are archived and historical change streams retrieve them transparently, so 400 MB is where the active log ends and historical retrieval begins, not where resumption fails. Source: https://learn.microsoft.com/en-us/azure/documentdb/change-streams ("Recovering Streams from Historical checkpoints" and its Important box).
 

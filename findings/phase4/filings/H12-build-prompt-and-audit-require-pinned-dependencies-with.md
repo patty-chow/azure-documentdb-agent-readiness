@@ -16,6 +16,8 @@ open_questions: 1
 
 > This repository belongs to a colleague (abinav2307); coordinate with them before opening this PR.
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 The pipeline generates Azure DocumentDB samples with a builder agent and then audits them. The builder prompt (`prompts/builder.md`) asks for only two hygiene deliverables: "ship a `.env.example` with placeholder values" and a README covering "how to clean up". The team checklist (`best-practices/checklist.md`) already states the intent in general terms: `.env.example` lists every required setting, clean-up steps are provided, "Dependencies are pinned", and tests pass without a live cloud resource. But those rules are not carried into the build prompt, are not language-aware, and the auditor does not check them mechanically.
@@ -47,6 +49,15 @@ In one experiment run of 100 samples, the auditor raised 25 findings across 18 d
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 ### 1. `prompts/builder.md`: add after "How to work", before "Limits"
 
 ```markdown
@@ -60,8 +71,7 @@ Reviewers check these mechanically; a sample that misses one is sent back.
   required ones first, each with a one-line comment and a placeholder value only
   (`<your-cluster-name>`, never a real host, user or key). The connection-string placeholder is
   the Azure DocumentDB `mongodb+srv://` form on the `<your-cluster-name>.mongocluster.cosmos.azure.com`
-  host that the portal or CLI returns, keeps `retrywrites=false` (the service does not support
-  retryable writes), and is never an RU-based Cosmos DB for MongoDB URI
+  host that the portal or CLI returns, keeps the example’s explicit `retrywrites=false` setting, and is never an RU-based Cosmos DB for MongoDB URI
   (`...:27017/?ssl=true&replicaSet=...`). Include the lines
   `# Get the connection string from the portal (Cluster > Settings > Connection strings) or: az documentdb mongocluster show -n <cluster> -g <resource-group> --query properties.connectionString -o tsv`
   (`az documentdb mongocluster list-connection-strings --cluster-name <cluster> -g <resource-group>`
@@ -171,7 +181,7 @@ Finding ids: F0271, F0276, F0334, F0336, F0337, F0443, F0444, F0445, F0515, F054
 ## Resolved
 
 1. Offline tests for `cosmosSearch` and `$search` (stub, or use the local gateway container?): stub full-text `$search` and `createSearchIndexes`, because the documentdb-local gateway has no full-text layer (it rejects `createSearchIndexes` with code 115 `CommandNotSupported` and a text `$search` operator with `Unrecognized $search option: text`), and on Azure the feature is a preview that must be enabled (an un-enabled cluster also returned code 115, and in the managed-service test of 2026-11-25 `createSearchIndexes` kept failing with "Search index creation is not supported yet", first as 115 and then as 67, until about 210 seconds after enabling, in one observation; ENGINE-TESTS.md, Managed service); `cosmosSearch` vector queries can run on documentdb-local only with `vector-ivf`/`vector-hnsw` indexes up to 2,000 dimensions (4,000 with `half`), never `vector-diskann` or `pq`, so the prompt offers the container for those cases and stubbing for everything else. Sources: DECISIONS.md topic 12 (engine `pg_documentdb/src/vector/vector_index_kind_impl.c:109-133`, `pg_documentdb_gw/.../postgres/data_client.rs:528-548`, `pg_documentdb/include/aggregation/bson_aggregation_search.h:27-36`; https://documentdb.io/docs/reference/operators/aggregation/$search/; https://documentdb.io/docs/reference/operators/aggregation/$vectorsearch/; https://documentdb.io/docs/documentdb-local/) and topic 7 (https://learn.microsoft.com/en-us/azure/documentdb/full-text-search-overview; runs/07-voice-of-customer-sentiment-hub/20261124-204049).
-2. The `.env.example` connection-string hint (`az documentdb mongocluster list-connection-strings`, or a Learn page?): the command is valid and documented (`--cluster-name`, documentdb extension, Azure CLI 2.75.0 or later, auto-installed on first use, without a prompt in non-interactive shells; the managed-service test of 2026-11-25 saw the stable 1.0.0 installed that way with no TTY, and a "(Y/n)" prompt with one) and is part of the canonical wording together with the portal path (Cluster > Settings > Connection strings); because Learn does not enumerate the entries it returns, the hint now prefers `az documentdb mongocluster show --query properties.connectionString` for the default string and tells readers to pick a list entry by `name`, and the placeholder keeps `retrywrites=false`, which the service requires. The managed-service test of 2026-11-25 observed the list on a single cluster with no replica: `GlobalReadWrite` first and `Self` second, and with Entra ID enabled also `GlobalMicrosoftEntraId` and `MicrosoftEntraId` (MONGODB-OIDC, no credentials); `properties.connectionString` is the Self SCRAM string, and every service-issued string carries `retrywrites=false&maxIdleTimeMS=120000`. The hint therefore names the entries and still selects by `name`; a replica's list was not tested (ENGINE-TESTS.md, Managed service). Sources: DECISIONS.md topic 3 (https://learn.microsoft.com/en-us/cli/azure/documentdb/mongocluster#az-documentdb-mongocluster-list-connection-strings; https://learn.microsoft.com/en-us/rest/api/document-db/mongo-clusters/get?view=rest-document-db-2026-06-01; https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose; loop/provision.sh:48), topic 11 (https://aka.ms/azure-cli-extension-index-v1; Azure/azure-cli dynamic_install.py) and the retryWrites section (https://github.com/documentdb/documentdb/issues/767; https://learn.microsoft.com/en-us/azure/documentdb/quickstart-nodejs).
+2. The `.env.example` connection-string hint (`az documentdb mongocluster list-connection-strings`, or a Learn page?): the command is valid and documented (`--cluster-name`, documentdb extension, Azure CLI 2.75.0 or later, auto-installed on first use, without a prompt in non-interactive shells; the managed-service test of 2026-11-25 saw the stable 1.0.0 installed that way with no TTY, and a "(Y/n)" prompt with one) and is part of the canonical wording together with the portal path (Cluster > Settings > Connection strings); because Learn does not enumerate the entries it returns, the hint now prefers `az documentdb mongocluster show --query properties.connectionString` for the default string and tells readers to pick a list entry by `name`, and the placeholder keeps the example’s explicit `retrywrites=false` setting. The managed-service test of 2026-11-25 observed the list on a single cluster with no replica: `GlobalReadWrite` first and `Self` second, and with Entra ID enabled also `GlobalMicrosoftEntraId` and `MicrosoftEntraId` (MONGODB-OIDC, no credentials); `properties.connectionString` is the Self SCRAM string, and every service-issued string carries `retrywrites=false&maxIdleTimeMS=120000`. The hint therefore names the entries and still selects by `name`; a replica's list was not tested (ENGINE-TESTS.md, Managed service). Sources: DECISIONS.md topic 3 (https://learn.microsoft.com/en-us/cli/azure/documentdb/mongocluster#az-documentdb-mongocluster-list-connection-strings; https://learn.microsoft.com/en-us/rest/api/document-db/mongo-clusters/get?view=rest-document-db-2026-06-01; https://learn.microsoft.com/en-us/azure/documentdb/tutorial-nodejs-mongoose; loop/provision.sh:48), topic 11 (https://aka.ms/azure-cli-extension-index-v1; Azure/azure-cli dynamic_install.py) and the retryWrites section (https://github.com/documentdb/documentdb/issues/767; https://learn.microsoft.com/en-us/azure/documentdb/quickstart-nodejs).
 
 ## Open questions
 
