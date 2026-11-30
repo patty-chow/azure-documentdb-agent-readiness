@@ -99,7 +99,7 @@ last two. Do not run a managed test just to settle the closed editorial wording 
    finding count alone may be a classification/logging change, not repaired behavior.
 
 Secondary metrics: sample-configuration mismatches, correct CLI and author-only behavior,
-actionable MCP refusal/authorized fallback, repeated futile calls, components actually loaded,
+actionable MCP refusal and operator-directed resolution without bypass, repeated futile calls, components actually loaded,
 repair count, time, tokens/cost and cloud cost. Report paired differences, uncertainty and small
 sample limits. Already-landed work such as Kit #53 is a baseline input, not a new batch win;
 merged/released/installed/discoverable/runtime-proven are distinct states.

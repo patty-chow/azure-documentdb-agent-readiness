@@ -67,17 +67,11 @@ original consolidated proposal is implemented. Open PRs can change after this da
 | K36 | [Agent Kit #60](https://github.com/Azure/documentdb-agent-kit/pull/60) | Scoped, relevant, authorized MCP verification; no permission relaxation or denial bypass. K36 body is unchanged here. |
 | M01 | [DocumentDB MCP #115](https://github.com/microsoft/documentdb-mcp/pull/115) | Capability/refusal descriptions and authorization boundaries; merged 2026-11-30, commit `99e93f4a9e12fed70c89fc72e6e253fdef36a728`. Merge does not establish release or installed-client availability. M01 body is unchanged here. |
 
-Existing false-setting corrections in NoSQL docs #1001/#1005, Azure-Samples #96 and Agent Kit
-#53 remain historical inputs, not new wins from this planning revision. Existing Kit #51/#52
-URI/claim cleanups are not reverted. The six open framework-docs PRs
-[#1028](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1028),
-[#1030](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1030),
-[#1031](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1031),
-[#1032](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1032),
-[#1033](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1033) and
-[#1034](https://github.com/MicrosoftDocs/nosql-docs-pr/pull/1034) are separate editorial work,
-not implementations of all L01–L11 proposals. Their current revisions and checks are owned by
-their reviewers; this branch makes no claim that they have completed.
+Earlier merged false-setting corrections in documentation, samples and Agent Kit #53 remain
+historical inputs, not new wins from this planning revision. Existing Kit #51/#52 URI/claim
+cleanups are not reverted. Framework-documentation editorial revisions are tracked separately;
+they are not implementations of all L01–L11 proposals. Their current revisions and checks are
+owned by their reviewers; this planning branch makes no claim that they have completed.
 
 ## Preservation and future execution
 
