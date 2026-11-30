@@ -16,6 +16,8 @@ open_questions: 1
 
 # data-modeling skill: collection setup with $jsonSchema validators, Decimal128 money, BSON dates, and idempotent atomic writes
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 `skills/data-modeling/SKILL.md` has five rules: embed-vs-reference, 16 MB limit, denormalize reads, schema versioning, large-field split. Nothing in the skill tells an agent what to do when it **creates a collection** or **writes a business record**:
@@ -38,6 +40,15 @@ We ran 100 Azure DocumentDB sample prompts through a coding agent (gpt-5-mini) w
 - The audit attributed "atomic updates" and "optimistic concurrency" to this skill and could not find them there. The core-banking run loaded the data-modeling skill twice and still skipped every one of these practices.
 
 ## Proposed change
+
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
 
 All paths are under `skills/`. Each file is edited once.
 
@@ -107,7 +118,7 @@ Use two collections. `raw_turns` holds one document per turn, with a validator, 
 
 ### 7. New `data-modeling/model-idempotent-atomic-writes.md` (HIGH)
 
-Use draft 102's rule text as is. Its first sentence ("Azure DocumentDB does not support retryable writes ...") is correct; replace it with the canonical one-liner from `findings/phase4/DECISIONS.md`: "Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys)." Follow it with: "Every retry your application issues must be safe to repeat." Cite documentdb/documentdb#767 for the de-duplication gap. Do not claim that `retryWrites=true` causes connection errors; that is not established. Sections:
+Use draft 102’s independent atomic-write and idempotency sections, but do not copy its opening retry-setting rationale. Keep explicit false examples and service-returned settings. Open with: “Every retry your application issues must be safe to repeat.” Do not infer connection errors, deduplication or exactly-once behavior from the retryWrites value. Sections:
 
 - Unique index on the business key, created before loading data (expect a unique index build to block writes). When the key is optional, use `{ unique: true, partialFilterExpression: { key: { $exists: true } } }`: the engine accepts unique partial indexes whose filter uses `$exists: true`, `$gt`-style comparisons, exact `$type`, top-level `$and`/`$or` or `$in` with scalars; it rejects `$exists: false` and mixing `partialFilterExpression` with `sparse` (engine `create_indexes.c` and regression tests; Learn's indexing page says only "unless the filter qualifies").
 - Upsert with `$setOnInsert` for create-once fields such as `createdAt`.
@@ -134,7 +145,7 @@ Add one line: "TTL suits short-lived operational logs, not ledgers or compliance
 
 Add one Rules line pointing to `documentdb-data-modeling › model-idempotent-atomic-writes` for retry-safe and concurrent writes.
 
-Not in this PR: the `retryWrites: true` values in `connection/SKILL.md`, `driver/driver-singleton-client.md` and `security/security-tls-required.md` must become `retrywrites=false` (retryable writes are not supported; see `findings/phase4/DECISIONS.md`) and are handled in a separate connection-string PR. A suggested `query-optimization` rule on `$setWindowFields` support is also left for a follow-up. The suggestion that finance sample prompts require Decimal128 belongs to the experiment harness (abinav2307/azure-documentdb-agent-readiness), which is a colleague's repository; coordinate that with them rather than filing it here. The same applies to fixing the generated 02-swift sample itself (adopt Decimal128, or add a README precision caveat); re-running it after this rule lands should produce that without a manual edit.
+Not in this PR: the `retryWrites: true` values in `connection/SKILL.md`, `driver/driver-singleton-client.md` and `security/security-tls-required.md` are planned to become `retrywrites=false` for consistency with the canonical sample (see the 2026-11-30 decision in `findings/phase4/DECISIONS.md`) and are handled in a separate connection-string PR. A suggested `query-optimization` rule on `$setWindowFields` support is also left for a follow-up. The suggestion that finance sample prompts require Decimal128 belongs to the experiment harness (abinav2307/azure-documentdb-agent-readiness), which is a colleague's repository; coordinate that with them rather than filing it here. The same applies to fixing the generated 02-swift sample itself (adopt Decimal128, or add a README precision caveat); re-running it after this rule lands should produce that without a manual edit.
 
 ## Evidence
 
@@ -147,7 +158,7 @@ Not in this PR: the `retryWrites: true` values in `connection/SKILL.md`, `driver
 
 ## Resolved
 
-retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 
 `enum` and the other keywords Learn lists as unsupported: Learn's list is stale for `enum` and `oneOf`, which the open-source engine's main branch parses (`enum` merged 2026-07-23, `oneOf` merged 2026-07-16) and a managed cluster created on 2026-11-25 enforces (managed test; clusters on older engine builds may reject them with code 9 "Unknown $jsonSchema keyword"); `pattern` remains a valid constraint. `additionalProperties`, `allOf`, `anyOf`, `not`, `patternProperties`, `dependencies`, `minProperties` and `maxProperties` still fail ("Unknown $jsonSchema keyword" in the open-source engine; code 9 on the managed service for the keywords tested). Collection validators are a preview (release notes 2025-10-10) that worked on a new cluster with no enablement step; a cluster where the feature is still gated returns `CommandNotSupported` "validator not supported yet". Sources: ENGINE-TESTS.md, Managed service; https://learn.microsoft.com/en-us/documentdb/query/operators/evaluation-query/$jsonschema ; https://learn.microsoft.com/en-us/azure/documentdb/release-notes ; https://learn.microsoft.com/en-us/azure/documentdb/compatibility-query-language ; engine `pg_documentdb/src/jsonschema/bson_json_schema_tree.c` and `pg_documentdb/src/metadata/collection.c` (findings/phase4/DECISIONS.md, topic 10).
 

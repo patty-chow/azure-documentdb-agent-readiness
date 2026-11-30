@@ -20,6 +20,8 @@ open_questions: 2
 
 # azure-deployment skill: name `az documentdb mongocluster` as the CLI group with a tooling preflight, fix the `mongo-cluster` typo, and add an author-IaC-only (no deploy) path
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 `skills/azure-deployment/SKILL.md` is written only as an interactive, end-to-end deployment, and it never names the Azure CLI command group for an Azure DocumentDB cluster (`Microsoft.DocumentDB/mongoClusters`).
@@ -59,6 +61,15 @@ We ran an agent-readiness experiment: 100 Azure DocumentDB sample prompts, gpt-5
 In this experiment the builder was handed an existing cluster, so no sample actually ran `az cosmosdb`. Any user who asks this skill to provision a cluster would hit the same prior, though: Step 0 passes on a stock install, and the agent would create the wrong resource type.
 
 ## Proposed change
+
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
 
 ### 1. `skills/azure-deployment/SKILL.md`
 
@@ -157,7 +168,7 @@ az documentdb mongocluster firewall-rule create \
 **h. Step 7:** replace `az resource list` with
 `az documentdb mongocluster show -g <rg> -n <cluster> --query "{name:name, state:properties.provisioningState, tier:properties.compute.tier}"` and `az documentdb mongocluster list -g <rg> -o table`.
 
-**i. Step 8:** CLI first, portal second: `az documentdb mongocluster list-connection-strings --cluster-name <cluster> -g <rg>` (takes `--cluster-name`, no `-n`). The output lists `GlobalReadWrite` first and `Self` second, plus `GlobalMicrosoftEntraId` and `MicrosoftEntraId` once Entra ID is enabled (managed test, 2026-11-25), so select by name, for example `--query "connectionStrings[?name=='Self'].connectionString | [0]" -o tsv`; do not echo the result into logs, pass it to the app through an environment variable. Keep the portal route as the second option. Keep the connection-string shape with `retrywrites=false`, and replace the existing rationale sentence (which says the setting avoids connection errors; that is not established) with the canonical one-liner from `findings/phase4/DECISIONS.md`: "Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys)." The same wording is being applied to the other kit files that still show `retryWrites: true` in the K01 PR; this PR touches only the azure-deployment sentence.
+**i. Step 8:** CLI first, portal second: `az documentdb mongocluster list-connection-strings --cluster-name <cluster> -g <rg>` (takes `--cluster-name`, no `-n`). The output lists `GlobalReadWrite` first and `Self` second, plus `GlobalMicrosoftEntraId` and `MicrosoftEntraId` once Entra ID is enabled (managed test, 2026-11-25), so select by name, for example `--query "connectionStrings[?name=='Self'].connectionString | [0]" -o tsv`; do not echo the result into logs, pass it to the app through an environment variable. Keep the portal route as the second option. Keep the connection-string shape with `retrywrites=false`, and delete the existing requirement/support-status rationale sentence (its connection-error claim is not established), without substituting an optional/harmless claim; see the 2026-11-30 decision in `findings/phase4/DECISIONS.md`. Coordinate with the narrower published K01/K34 scopes in [EDITORIAL-ALIGNMENT.md](../EDITORIAL-ALIGNMENT.md); this PR touches only the azure-deployment sentence.
 
 **j. Step 9:** use `az documentdb mongocluster firewall-rule create` instead of `az resource create ... mongoClusters/firewallRules`.
 
@@ -217,7 +228,7 @@ Run folders in the experiment harness:
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - `az cosmosdb mongocluster` deprecated or superseded: not deprecated, a live Preview group with no `deprecate_info` and no Learn deprecation marker, superseded in practice by `az documentdb mongocluster` (every Learn DocumentDB page uses the new group; the old one pins API 2024-03-01-preview and lacks list-connection-strings, restore, replica, identity and microsoft-entra-user). Sources: https://learn.microsoft.com/en-us/cli/azure/cosmosdb/mongocluster; Azure/azure-cli-extensions src/cosmosdb-preview/azext_cosmosdb_preview/commands.py lines 437-449; https://learn.microsoft.com/en-us/azure/documentdb/quickstart-cli (DECISIONS.md, SME topic 11).
 - `documentdb` extension Preview status and CLI floor: 2.75.0 is the right minimum (`azext.minCliCoreVersion` 2.75.0 on every published version; Learn reference note); the version a fresh `az extension add --name documentdb` installs (1.0.0) is a stable release (PR Azure/azure-cli-extensions#10316), while the 1.1.0bX line and the generated Learn page are Preview, so the kit must not call the group unconditionally Preview or GA. Sources: https://learn.microsoft.com/en-us/cli/azure/documentdb/mongocluster; src/documentdb/HISTORY.rst and azext_metadata.json; https://aka.ms/azure-cli-extension-index-v1 (DECISIONS.md, SME topic 11).
 - First-use dynamic install in non-interactive shells: it does not prompt; without a TTY the CLI defaults to `yes_without_prompt`, logs that the extension will be installed first and continues (installing the stable version), and only an explicit `extension.use_dynamic_install=yes_prompt` with no TTY exits with NoTTYError, so the explicit `az extension add` step is for a known, pinned version rather than to avoid a stall. Source: Azure/azure-cli src/azure-cli-core/azure/cli/core/extension/dynamic_install.py lines 112-148 and 212-236 (DECISIONS.md, SME topic 11). Observed in the managed test of 2026-11-25: with no TTY the first `az documentdb` command in a fresh configuration installed documentdb 1.0.0 without asking and re-ran the command; with a TTY it stopped at a "(Y/n)" prompt, and answering n exited 2 (ENGINE-TESTS.md, Managed service).

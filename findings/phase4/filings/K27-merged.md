@@ -24,6 +24,8 @@ open_questions: 7
 
 One documentation PR centred on `skills/mcp-setup/SKILL.md`. It also touches `AGENTS.md`, `README.md`, `GEMINI.md`, `docs/installation/macos.md`, `install.sh`, `install.ps1`, `skills/local-deployment/local-connection-config.md`, `skills/query-optimizer/SKILL.md`, and the launch target in `mcp.json` and `gemini-extension.json`. No code changes except that launch target (one line in each manifest, see section 10) and an optional de-duplication fix in `install.sh`.
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 `skills/mcp-setup/SKILL.md` is the skill an agent loads to wire up and use the `documentdb` MCP server (`microsoft/documentdb-mcp`, the Azure DocumentDB MCP Toolkit on Microsoft Learn, public preview). It has four gaps, each of which pushes agents toward a wrong prior.
@@ -72,6 +74,15 @@ In one run of an agent-readiness experiment, gpt-5-mini with this kit's skills a
 - **Credentials to a third-party package (no sample; found while checking the npm claim).** Any client that installs the kit's `mcp.json` or Gemini extension as shipped now runs the unscoped npm package of unknown provenance with the user's `CONNECTION_PROFILES`. This is security-relevant and should not wait for any SME answer.
 
 ## Proposed change
+
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
 
 Files are listed once each; edits within a file are in document order.
 
@@ -155,8 +166,8 @@ brew install mongosh              # macOS (Homebrew)
 # Linux: MongoDB apt/yum repository, or download from https://www.mongodb.com/try/download/shell
 ```
 
-Connect to Azure DocumentDB with the cluster's SRV string and its required options
-(`retrywrites=false` is required; the Step 2 note says why). Leave the password out of
+Connect to Azure DocumentDB with the cluster’s SRV string and the example’s explicit
+`retrywrites=false` setting (see Step 2). Leave the password out of
 the string so that mongosh prompts for it:
 
 ```bash
@@ -201,13 +212,12 @@ mechanism the gateway offers, so `authMechanism` need not be set. A plain `mongo
 gateway's TLS/SCRAM behavior. See the `documentdb-local-deployment` skill for the container
 and docker-compose setup.
 
-Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support
-retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a
-non-idempotent write twice. Handle transient write failures in application code with idempotent
-operations (upserts, deterministic keys).
+Keep the example’s explicit `retrywrites=false` setting and service-returned options.
+Handle transient write failures in application code with idempotent operations
+(upserts, deterministic keys).
 ```
 
-Row A now uses the full Azure portal connection-string format, including `retrywrites=false&maxIdleTimeMS=120000` (the existing row leaves those out), matching the mongosh template in 1c; the Self/Global sentence follows the Learn RBAC page ("In a single-cluster configuration, you can use either connection string indiscriminately"). `retrywrites=false` is required, not a sample choice (see Resolved), so the note under the table carries the kit's canonical rationale sentence. Row B is the canonical local URI: the Learn `development-loop` form, without `authMechanism` (not required; harmless if present, see Resolved). Whether the local string should also carry `retrywrites=false` is open question 1.
+Row A now uses the full Azure portal connection-string format, including `retrywrites=false&maxIdleTimeMS=120000` (the existing row leaves those out), matching the mongosh template in 1c; the Self/Global sentence follows the Learn RBAC page ("In a single-cluster configuration, you can use either connection string indiscriminately"). The note describes explicit sample configuration only; it does not assert a service-wide requirement or support status (see the 2026-11-30 decision). Row B is the canonical local URI: the Learn `development-loop` form, without `authMechanism` (not required; harmless if present, see Resolved). Whether the local string should also carry `retrywrites=false` is open question 1.
 
 **1e. Step 4 template: keep the launch target, reconcile the entry spelling** (from K28). The template's `npx -y github:microsoft/documentdb-mcp` is the correct launch target and stays (it is what Learn and the upstream README prescribe; no npm package exists, see Resolved). Delete the sentence that the repository "may be private". Add under the template:
 
@@ -373,7 +383,7 @@ Partly to blame for the duplicate-entry advice: the experiment harness lists the
 
 ## Resolved
 
-retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 
 Canonical local URI and `authMechanism`: settled 2026-11-25 (DECISIONS.md, topic 12). The canonical local string is the Learn `development-loop` form, `mongodb://<admin-username>:<admin-password>@localhost:10260/?tls=true&tlsAllowInvalidCertificates=true`; `authMechanism=SCRAM-SHA-256` is not required (the gateway advertises and registers only SCRAM-SHA-256, so negotiation lands on it) and is harmless if present; the image default `--tlsMode allowTLS` accepts plain and TLS connections, and a username and password are mandatory. Sources: engine `pg_documentdb_gw/documentdb_gateway_core/src/processor/ismaster.rs:118,193` and `src/auth/manager.rs:159-166`; https://www.mongodb.com/docs/manual/reference/connection-string-options/; https://learn.microsoft.com/en-us/azure/documentdb/development-loop; https://github.com/documentdb/documentdb/blob/main/README.md; https://documentdb.io/docs/documentdb-local/; `documentdb-local/scripts/documentdb_local_settings.sh:44`.
 
@@ -385,7 +395,7 @@ Product name: settled 2026-11-25 (DECISIONS.md, topic 13). "Azure DocumentDB MCP
 
 ## Open questions
 
-1. **`retrywrites=false` in the local string.** The canonical local URI is settled (see Resolved) and, like the Learn `development-loop` string, omits `retrywrites=false`. Issue documentdb/documentdb#767 (gateway passes a NULL transaction id, so retried writes are not de-duplicated) is filed against the open-source gateway that the local image ships, so the same risk plausibly applies locally, but no source states a local requirement. Should row B and the kit's local exports also carry `retrywrites=false`? [needs SME confirmation]
+1. **Local-image behavior and example configuration.** The canonical local URI is preserved as documented (see Resolved), including its existing omission of `retrywrites=false`. Which retry and ambiguous-outcome behavior is verified for the exact local image tag and driver, and should that local example’s explicit options be aligned in a separately reviewed change? [needs SME confirmation] The managed-service editorial decision does not settle local protocol behavior; issue documentdb/documentdb#767 is source/issue-scoped evidence, not a universal local requirement.
 2. **Sample count.** Before these figures are quoted externally, should they come from a clean re-run? The mongosh count (16) comes from extracted finding ids; a recount over all run folders, including runs finished after extraction, finds mongosh flagged in 19 samples, and the harness's `mongosh --version` probe inflates the number. The fifth K24 sample (a sample 06) is not named in its draft, so the merged 27 assumes it does not overlap another theme. (Project decision, not an SME question.)
 3. **Node floor for mongosh.** The npm `mongosh` package lists `engines.node >=16.15.0`. Does the kit need to state that floor, or is the MCP server's Node 20+ requirement enough? Maintainer decision; DECISIONS.md's general position on version floors (topic 4, item 4.11) is to state them only where a feature is gated.
 4. **Azure MCP Server roadmap.** Does the Azure MCP Server team plan a DocumentDB namespace, and when? The only public artefact, microsoft/mcp#774, was closed 2026-04-27 as "blocked due to AOT issues, team investigating alternative approach to ship"; no roadmap item, PR or Learn page has appeared since, and the MCP Toolkit Learn page does not mention the Azure MCP Server. Until answered, 1a describes the two as separate and does not promise an `azmcp` `documentdb` namespace; if one is planned, the "no DocumentDB tools" wording needs a date or softer phrasing. [needs SME confirmation]

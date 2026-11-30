@@ -30,6 +30,8 @@ open_questions: 7
 
 One PR for the two skills an agent loads every time it writes code that creates a MongoDB client: `skills/connection/` and `skills/driver/`. It adds five rule files and edits both `SKILL.md` files, plus small consistency fixes in `skills/natural-language-querying/`, `skills/data-modeling/`, `compat/QUICKSTART.md`, `skills/azure-deployment/SKILL.md`, `docs/SKILLS.md` and `CHANGELOG.md`.
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 `skills/connection/SKILL.md` explains *why* pools, timeouts and retries matter, and `skills/driver/SKILL.md` links a single rule (`driver-singleton-client.md`), but neither gives an agent code it can paste for the things sample apps actually need.
@@ -41,7 +43,7 @@ One PR for the two skills an agent loads every time it writes code that creates 
 
 **Retries and bulk writes (from K07)**
 
-- **The retry snippet targets the wrong service.** "Retry Logic" (lines 209-241) defines `withRetry` that retries only on `err.code === 16500 || err.code === 429`, the request-unit throttling codes of Azure Cosmos DB for MongoDB (RU). Azure DocumentDB is sized in vCore tiers with no request units and never returns either code: neither appears in the engine's error-mapping files or on Learn's troubleshooting table, and no run in the experiment received one (DECISIONS.md, topic 2). The snippet re-throws, on the first attempt, the errors a driver does surface: network resets, server-selection timeouts, `HostUnreachable` (6), `ShutdownInProgress` (91) and `ExceededTimeLimit` (50) around a failover, and `WriteConflict` (112) inside a transaction. It has no jitter, no Python version, and nothing for `bulkWrite` partial failures. The same section (lines 211-219) says "Azure DocumentDB supports retryable reads" (no Learn page says so) and "for transient errors (network blips, failovers), the driver will automatically retry", which is overstated: `retrywrites=false` is required and the server sends no `RetryableWriteError` label, so drivers never retry writes, and Learn's reliability page puts retry responsibility on the application. Line 207 ("Use `nearest` read preference for geo-distributed setups") has no basis either: the gateway discards `nearest`/`primaryPreferred`/`secondaryPreferred`, rejects `secondary` and tag sets with `FailedToSatisfyReadPreference`, and standby shards never serve reads (DECISIONS.md, topic 9). `skills/driver/SKILL.md` defers retries to the connection skill, so no skill ships a usable helper.
+- **The retry snippet targets the wrong service.** "Retry Logic" (lines 209-241) defines `withRetry` that retries only on `err.code === 16500 || err.code === 429`, the request-unit throttling codes of Azure Cosmos DB for MongoDB (RU). Azure DocumentDB is sized in vCore tiers with no request units and never returns either code: neither appears in the engine's error-mapping files or on Learn's troubleshooting table, and no run in the experiment received one (DECISIONS.md, topic 2). The snippet re-throws, on the first attempt, the errors a driver does surface: network resets, server-selection timeouts, `HostUnreachable` (6), `ShutdownInProgress` (91) and `ExceededTimeLimit` (50) around a failover, and `WriteConflict` (112) inside a transaction. It has no jitter, no Python version, and nothing for `bulkWrite` partial failures. The same section (lines 211-219) says "Azure DocumentDB supports retryable reads" (no Learn page says so) and "for transient errors (network blips, failovers), the driver will automatically retry", which needs driver/version/operation-specific evidence rather than a universal automatic-retry promise. Keep explicit false sample settings; Learn’s reliability page separately calls for bounded, idempotent application retries. Line 207 ("Use `nearest` read preference for geo-distributed setups") has no basis either: the gateway discards `nearest`/`primaryPreferred`/`secondaryPreferred`, rejects `secondary` and tag sets with `FailedToSatisfyReadPreference`, and standby shards never serve reads (DECISIONS.md, topic 9). `skills/driver/SKILL.md` defers retries to the connection skill, so no skill ships a usable helper.
 
 **Compatibility (from K21)**
 
@@ -96,11 +98,20 @@ In a 100-sample experiment (gpt-5-mini building sample apps with this kit plus t
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 File by file. Line numbers are against kit commit `4f41c15` (2026-11-23).
 
 ### 1. New `skills/connection/connection-client-factory.md` (K07, plus a startup `ping` from K16)
 
-Same layout as `driver-singleton-client.md`. Rules stated once: one client per process (in serverless, create it at module scope so warm invocations reuse it); read `DOCUMENTDB_URI`, fail fast if it is missing or lacks `tls=true`; pass options to the constructor and never string-append to the URI (if a user-supplied URI must be normalized, parse it, as below); set `retryWrites=False` (required: Azure DocumentDB does not support retryable writes, which is why the portal-issued connection string carries `retrywrites=false`; rationale in `connection-retry-helpers.md`); pool and timeouts from env with two documented defaults; verify with `ping` at startup (see `driver/driver-python-connect.md`); close on shutdown. When no user is available to answer questions (samples, quickstarts, CLIs), use these defaults and comment them. (Draft 096 also proposed rejecting URIs that do not start with `mongodb+srv://`; that check is left out because the local-deployment skill connects with `mongodb://localhost:10260`.)
+Same layout as `driver-singleton-client.md`. Rules stated once: one client per process (in serverless, create it at module scope so warm invocations reuse it); read `DOCUMENTDB_URI`, fail fast if it is missing or lacks `tls=true`; pass options to the constructor and never string-append to the URI (if a user-supplied URI must be normalized, parse it, as below); set `retryWrites=False` for this sample factory, consistent with the example URI; keep application retry guidance in `connection-retry-helpers.md` separate; pool and timeouts from env with two documented defaults; verify with `ping` at startup (see `driver/driver-python-connect.md`); close on shutdown. When no user is available to answer questions (samples, quickstarts, CLIs), use these defaults and comment them. (Draft 096 also proposed rejecting URIs that do not start with `mongodb+srv://`; that check is left out because the local-deployment skill connects with `mongodb://localhost:10260`.)
 
 | Option | Long-running | Serverless | Env var |
 |---|---|---|---|
@@ -119,7 +130,7 @@ from pymongo import MongoClient, AsyncMongoClient
 def _opts() -> dict:
     sl = os.getenv("DOCUMENTDB_SERVERLESS", "false").lower() == "true"
     e = lambda k, d: int(os.getenv(k, d))
-    return dict(tls=True, retryWrites=False,   # required: the service does not support retryable writes
+    return dict(tls=True, retryWrites=False,   # sample setting: consistent with the example URI
         maxPoolSize=e("DOCUMENTDB_MAX_POOL_SIZE", 5 if sl else 50),
         minPoolSize=e("DOCUMENTDB_MIN_POOL_SIZE", 0 if sl else 5),
         maxIdleTimeMS=e("DOCUMENTDB_MAX_IDLE_TIME_MS", 30000 if sl else 120000),
@@ -182,7 +193,7 @@ const { MongoClient } = require("mongodb");
 const sl = process.env.DOCUMENTDB_SERVERLESS === "true";
 const n = (k, d) => Number(process.env[k] ?? d);
 function clientOptions() {
-  return { tls: true, retryWrites: false,   // required: the service does not support retryable writes
+  return { tls: true, retryWrites: false,   // sample setting: consistent with the example URI
     maxPoolSize: n("DOCUMENTDB_MAX_POOL_SIZE", sl ? 5 : 50),
     minPoolSize: n("DOCUMENTDB_MIN_POOL_SIZE", sl ? 0 : 5),
     maxIdleTimeMS: n("DOCUMENTDB_MAX_IDLE_TIME_MS", sl ? 30000 : 120000),
@@ -209,7 +220,7 @@ for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => closeClient().finally
 module.exports = { getClient, closeClient, clientOptions };
 ```
 
-If a user-supplied URI must carry required options, parse it and replace keys case-insensitively; never string-append (string-appending is what produced PyMongo's `Duplicate URI option 'retryWrites'`):
+If a user-supplied URI is normalized to this sample’s options, parse it and replace keys case-insensitively; never string-append (string-appending is what produced PyMongo's `Duplicate URI option 'retryWrites'`):
 
 ```python
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
@@ -221,7 +232,7 @@ def normalize_uri(uri: str) -> str:
     return urlunsplit(parts._replace(query=urlencode(kept + list(REQUIRED.items()))))
 ```
 
-Node: the same with `new URL(uri)`, deleting each required key case-insensitively from `searchParams` before `set`.
+The identifier `REQUIRED` above names this sample’s normalization constants, not a universal platform requirement; retain it and all references to avoid an unrelated rename. Node: the same with `new URL(uri)`, deleting each sample-option key case-insensitively from `searchParams` before `set`.
 
 Test that options reach the driver (constructing the client does not connect; the test uses the client constructor directly so the `ping` is not run):
 
@@ -241,7 +252,7 @@ test("options reach the driver", () => {
 
 ### 2. New `skills/connection/connection-retry-helpers.md` (K07, cross-linked to K15's transactions rule)
 
-Text: "Retry on what the driver and the gateway report: network and server-selection errors, `HostUnreachable` (6), `ShutdownInProgress` (91) and `ExceededTimeLimit` (50), the codes a client can see while a shard failover or primary drain outlives the gateway's own internal retry (Learn documents failover as 'write slowness' and 'brief transient errors' and names no code; these are the open-source gateway's candidates). Code 50 is also what a `maxTimeMS` expiry returns (confirmed on the managed service), so the bounded attempt count is what keeps a genuinely slow query from being re-run forever. Never retry `DuplicateKey` (11000), validation errors, `IllegalOperation` (20: a write to a replica or demoted cluster, fix the connection string; or 'readConcern.afterClusterTime is not supported on this deployment' from a causally consistent session that has an operation time), `TooManyLogicalSessions` (261: reduce the pool, do not back off) or `OperationNotSupportedInTransaction` (263). Do not code against 16500 or 429: Azure DocumentDB has no request units and never returns them (not in any engine error-mapping file, not on Learn's troubleshooting table, never observed in 120 runs); do not code against `PrimarySteppedDown` (189), which the engine cannot emit, or `NotWritablePrimary` (10107), which the engine raises only on its own, with a message that points at a full disk ('may be due to the database disk being full'). The server sends no error labels at all (`TransientTransactionError`, `UnknownTransactionCommitResult`, `RetryableWriteError`; engine issue documentdb/documentdb#339); the helpers still check them because drivers attach `UnknownTransactionCommitResult` themselves to their own network errors on commit. Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). With `retrywrites=false` the driver does not retry writes for you; retry a write through this helper only if it is idempotent (upsert on a stable key, `$setOnInsert`, client-supplied `_id`). For multi-document work use `with_transaction` / `withTransaction` inside `retry_transaction` / `retryTransaction` below: because the server sends no labels, `withTransaction` does not retry a `WriteConflict` (112) or `NoSuchTransaction` (251) for you (confirmed for 112 on the managed service: `with_transaction` ran the callback once and re-raised; 251 was not run through it), and those codes, plus 117 `ConflictingOperationInProgress` from a snapshot transaction and code 1 `InternalError` from a statement after an idle gap (the commit then returned 251), mean 're-run the whole transaction', not 'repeat the statement', so they are deliberately not in `is_transient` (see `driver/driver-transactions-session.md`). A code 1 from the commit itself was never observed and its outcome would be unknown, so the helpers re-raise it: check with a read before re-running. Capacity is vCore tiers, not request units: sustained overload is fixed by scaling the tier (or adding shards), not by backing off. 429 + `Retry-After` comes from Azure OpenAI and other HTTP APIs, never from the database; use the SDK's `maxRetries` or honor the header there."
+Text: "Retry on what the driver and the gateway report: network and server-selection errors, `HostUnreachable` (6), `ShutdownInProgress` (91) and `ExceededTimeLimit` (50), the codes a client can see while a shard failover or primary drain outlives the gateway's own internal retry (Learn documents failover as 'write slowness' and 'brief transient errors' and names no code; these are the open-source gateway's candidates). Code 50 is also what a `maxTimeMS` expiry returns (confirmed on the managed service), so the bounded attempt count is what keeps a genuinely slow query from being re-run forever. Never retry `DuplicateKey` (11000), validation errors, `IllegalOperation` (20: a write to a replica or demoted cluster, fix the connection string; or 'readConcern.afterClusterTime is not supported on this deployment' from a causally consistent session that has an operation time), `TooManyLogicalSessions` (261: reduce the pool, do not back off) or `OperationNotSupportedInTransaction` (263). Do not code against 16500 or 429: Azure DocumentDB has no request units and never returns them (not in any engine error-mapping file, not on Learn's troubleshooting table, never observed in 120 runs); do not code against `PrimarySteppedDown` (189), which the engine cannot emit, or `NotWritablePrimary` (10107), which the engine raises only on its own, with a message that points at a full disk ('may be due to the database disk being full'). The source snapshot at a5f1636 and the 2026-11-25 managed tests reported unlabeled errors (engine issue documentdb/documentdb#339); do not generalize that observation to every managed build, driver or failure. Keep the helper’s label checks, including driver-generated `UnknownTransactionCommitResult` on commit network errors. Keep the example’s explicit `retrywrites=false` setting and the connection settings returned for the selected endpoint. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Retry a write through this helper only if it is idempotent (upsert on a stable key, `$setOnInsert`, client-supplied `_id`). For multi-document work use `with_transaction` / `withTransaction` inside `retry_transaction` / `retryTransaction` below: the 2026-11-25 managed test observed `with_transaction` run its callback once and re-raise an unlabeled `WriteConflict` (112); 251 was not run through it, so retain that distinction instead of a universal `withTransaction` guarantee. This sample’s whole-transaction retry policy covers those source/test-scoped codes, plus 117 `ConflictingOperationInProgress` from a snapshot transaction and code 1 `InternalError` from a statement after an idle gap (the commit then returned 251). Re-run the whole transaction rather than repeating the statement; these codes are deliberately not in `is_transient` (see `driver/driver-transactions-session.md`). A code 1 from the commit itself was never observed and its outcome would be unknown, so the helpers re-raise it: check with a read before re-running. Capacity is vCore tiers, not request units: sustained overload is fixed by scaling the tier (or adding shards), not by backing off. 429 + `Retry-After` comes from Azure OpenAI and other HTTP APIs, never from the database; use the SDK's `maxRetries` or honor the header there."
 
 ```python
 # retry_util.py  (stdlib; tenacity is an acceptable drop-in)
@@ -257,7 +268,7 @@ TXN_RETRY_CODES = {112, 117, 251}   # WriteConflict, ConflictingOperationInProgr
 def is_transient(e):
     if isinstance(e, (AutoReconnect, ConnectionFailure, NetworkTimeout, ServerSelectionTimeoutError)):
         return True
-    # The server sends no labels (documentdb/documentdb#339); drivers attach these to their own network errors.
+    # Source/test-scoped labels: see issue #339; retain driver-generated network-error labels.
     if isinstance(e, PyMongoError) and any(e.has_error_label(l) for l in
             ("TransientTransactionError", "UnknownTransactionCommitResult", "RetryableWriteError")):
         return True
@@ -316,7 +327,7 @@ const TXN_RETRY_CODES = new Set([112, 117, 251]); // WriteConflict, ConflictingO
 // Never retried: 11000, 20 IllegalOperation, 261 TooManyLogicalSessions, 263. 16500/429 and 189 do not exist here.
 const isTransient = (e) =>
   e instanceof MongoNetworkError || e instanceof MongoServerSelectionError ||
-  // the server sends no labels (documentdb/documentdb#339); drivers attach these to their own network errors
+  // Source/test-scoped labels: see issue #339; retain driver-generated network-error labels
   ["TransientTransactionError", "UnknownTransactionCommitResult", "RetryableWriteError"]
     .some((l) => e?.hasErrorLabel?.(l)) ||
   TRANSIENT_CODES.has(e?.code);
@@ -331,7 +342,7 @@ async function withRetry(fn, { attempts = 5, baseMs = 200, capMs = 5000 } = {}) 
     }
   }
 }
-// txn(session) must be idempotent; withTransaction will not retry 112/117/251 on this service (no labels).
+// txn(session) must be idempotent; this helper retries the tested/source-scoped 112/117/251 cases.
 // Code 1 from a statement (seen after an idle gap) is re-run too; a code 1 from the commit was never
 // observed and its outcome is unknown, so it is thrown: check with a read before re-running.
 async function retryTransaction(client, txn, { attempts = 3 } = {}) {
@@ -404,8 +415,9 @@ Edits in file order:
     Keep each transaction under the 30-second maximum lifetime (transactions
     end 30 to 41 s after they start, busy or idle). The server returns
     `WriteConflict` (112) and `NoSuchTransaction` (251) **without** the
-    `TransientTransactionError` label, so `withTransaction` does not retry a
-    conflict: re-run the transaction in application code. With the default
+    `TransientTransactionError` label in the cited source/test evidence:
+    PyMongo’s tested callback ran once on 112. Use bounded application retry
+    for these cases; do not generalize across untested drivers/builds. With the default
     read concern a transaction's reads are not repeatable (a second read can
     see a concurrent commit), so a read-modify-write inside it can lose a
     concurrent update; use conditional
@@ -447,9 +459,6 @@ Edits in file order:
     call fails at run time with code 2 `BadValue` (other drivers were not
     tried). The driver's collection-level `bulkWrite()` / `insertMany()`
     helpers are fine (max 25,000 writes per batch; drivers split larger ones).
-  - Retryable writes (`retrywrites=false` is required) and the
-    `TransientTransactionError` / `UnknownTransactionCommitResult` /
-    `RetryableWriteError` labels: the server never sends them.
   - `readPreference` routing: `nearest`/`primaryPreferred`/`secondaryPreferred`
     are accepted and ignored, `secondary`, tag sets and hedged reads are
     rejected; reads always go to the primary shards. `writeConcern` is
@@ -469,6 +478,11 @@ Edits in file order:
   - Atlas-only `$vectorSearch` (use `cosmosSearch`).
   - Time series, capped and clustered collections.
 
+  **Transaction error-label evidence:** cite the tested driver/build and operation.
+  The 2026-11-25 tests reported unlabeled errors and one callback invocation on
+  a write conflict. Preserve bounded whole-transaction retry and ambiguous-commit
+  safeguards; do not present a universal label guarantee.
+
   Authoritative lists:
   https://learn.microsoft.com/azure/documentdb/compatibility-query-language ·
   https://learn.microsoft.com/azure/documentdb/compatibility-features ·
@@ -487,7 +501,7 @@ Edits in file order:
 
 - **Line 207** (K07, from DECISIONS.md topic 9): delete "Use `nearest` read preference for geo-distributed setups" and replace it with "Leave `readPreference` at its default. The gateway accepts and ignores `nearest`, `primaryPreferred` and `secondaryPreferred`, rejects `secondary`, tag sets and hedged reads (`FailedToSatisfyReadPreference` / `BadValue`), and standby shards never serve reads. For read-heavy clients in another region, connect to the replica cluster's own connection string."
 
-- **"Retry Logic" (lines 209-241)** (K07): delete "Azure DocumentDB supports retryable reads" (no Learn page says so) and "for transient errors (network blips, failovers), the driver will automatically retry" (the server sends no `RetryableWriteError` label and `retrywrites=false` is required, so drivers never retry writes); replace the `withRetry` block with the `retry.js` above, keep `retryReads: true` as a harmless driver default without the support claim, and add: "Azure DocumentDB capacity is vCore tiers, not request units; the service never returns 16500 or 429. Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Wrap idempotent writes in the helper. Retry on network and server-selection errors and on codes 6, 50 and 91, the errors a failover can surface after the gateway's own internal retry (Learn's reliability page: in-flight requests 'can fail and must be retried by the client'); re-run whole transactions on 112/251 with `retryTransaction`. See `connection-retry-helpers.md` for bulk-write partitioning and timeouts."
+- **"Retry Logic" (lines 209-241)** (K07): delete "Azure DocumentDB supports retryable reads" (no Learn page says so) and "for transient errors (network blips, failovers), the driver will automatically retry" (replace universal behavior claims with evidence scoped to the tested driver, operation and deployment); replace the `withRetry` block with the `retry.js` above, keep the existing `retryReads: true` example value without a blanket safety or support claim, and add: "Azure DocumentDB capacity is vCore tiers, not request units; the service never returns 16500 or 429. Keep the example’s explicit `retrywrites=false` setting and the connection settings returned for the selected endpoint. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Wrap idempotent writes in the helper. Retry on network and server-selection errors and on codes 6, 50 and 91, the errors a failover can surface after the gateway's own internal retry (Learn's reliability page: in-flight requests 'can fail and must be retried by the client'); re-run whole transactions on 112/251 with `retryTransaction`. See `connection-retry-helpers.md` for bulk-write partitioning and timeouts."
 
 - **"When Creating Code" (around line 260)** (K07 + K29), add two lines:
   - "If you are generating a sample, quickstart or CLI and no user is available to answer, do not block on questions: use `connection-client-factory.md` and comment the defaults."
@@ -510,12 +524,12 @@ Azure DocumentDB (resource type `Microsoft.DocumentDB/mongoClusters`) always req
 |---|---|
 | `tls` | `true` |
 | `authMechanism` | `SCRAM-SHA-256` (native users; for Microsoft Entra ID see the `documentdb-connection` skill, Authentication section) |
-| `retrywrites` | `false` (required; the service does not support retryable writes, see below) |
+| `retrywrites` | `false` (the explicit value used by this example) |
 | `maxIdleTimeMS` | `120000` |
 
 The portal string leaves out the password, so fill in the placeholder yourself. Legacy Azure Cosmos DB for MongoDB (RU) strings (`*.mongo.cosmos.azure.com`, port 10255, `replicaSet=globaldb`) belong to a different service and will not connect. PyMongo prints "You appear to be connected to a CosmosDB cluster" for every `*.cosmos.azure.com` host, Azure DocumentDB included (managed test, 2026-11-25); the warning does not mean the string points at the RU-based service, and the connection works.
 
-Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Learn's connection strings carry `retrywrites=false` but do not yet explain why; the reason above is the one to repeat.
+Keep the example’s explicit `retrywrites=false` setting and the connection settings returned for the selected endpoint. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys).
 
 If an option is set in both the URI and a PyMongo keyword argument, the keyword argument wins. Keep the two consistent.
 
@@ -532,7 +546,7 @@ uri = os.environ["DOCUMENTDB_URI"]
 client = MongoClient(
     uri,
     tls=True,                       # TLS is always required
-    retryWrites=False,              # required: retryable writes are not supported
+    retryWrites=False,              # sample setting: matches the connection example
     maxIdleTimeMS=120000,           # matches the published connection string
     serverSelectionTimeoutMS=5000,  # fail fast instead of waiting 30 s
 )
@@ -545,7 +559,7 @@ Create this client once per process (see `driver-singleton-client`). `AsyncMongo
 
 ```python
 client = MongoClient(os.environ["DOCUMENTDB_URI"])           # works only if the URI carries every option
-client = MongoClient(uri, retryWrites=True)                  # retryable writes are not supported; a retried write can be applied twice
+client = MongoClient(uri, retryWrites=True)                  # contradicts this sample’s explicit false setting
 client = MongoClient(uri, tlsAllowInvalidCertificates=True)  # local emulator only, never the managed service
 ```
 
@@ -574,9 +588,9 @@ transaction; the service enforces a **30-second maximum transaction lifetime**
 (same limit on sharded clusters; on the service transactions ended 30 to 41 s
 after they started, busy or idle); the server returns `WriteConflict` (112) and
 `NoSuchTransaction` (251) **without** the `TransientTransactionError` label
-(engine issue documentdb/documentdb#339, reproduced against the managed
-service), so `withTransaction()` does **not** retry a conflict for you and the
-application must re-run the whole transaction with a bounded, idempotent retry
+(engine issue documentdb/documentdb#339 and the 2026-11-25 managed test);
+PyMongo’s tested callback ran once on 112. For these cases the application
+re-runs the whole transaction with a bounded, idempotent retry
 (the callback must also be idempotent because drivers may still re-run it for
 their own network errors on commit); DDL and admin commands (`createIndexes`,
 `createSearchIndexes`, `dropIndexes`, `drop`, `renameCollection`,
@@ -641,8 +655,8 @@ retry_transaction(client, txn)   # connection-retry-helpers.md: with_transaction
 ```
 
 Wrap the Node and Mongoose variants the same way with `retryTransaction(client, (session) => ...)`
-from `connection-retry-helpers.md`; `withTransaction` alone surfaces the first write conflict
-to the application.
+from `connection-retry-helpers.md`; the cited PyMongo managed test surfaced the first
+write conflict to the application. Revalidate other driver/build combinations.
 
 Rules of thumb:
 - Keep the transaction to a few documents and no aggregation; do reads and
@@ -680,7 +694,7 @@ Rules of thumb:
 - https://learn.microsoft.com/azure/documentdb/tutorial-nodejs-mongoose#mongoose-on-azure-documentdb
 ````
 
-(The references to `connection-retry-helpers` are added by the merge.) The cross-shard claim is settled (partitioning page: transactions apply "across multiple logical shards and across multiple physical shards"; see Resolved) and is now stated in the rule. The retryWrites rationale is settled (see Resolved) and is carried by `connection-client-factory.md`, `connection-retry-helpers.md`, the connection `SKILL.md` Retry Logic edit and `driver-python-connect.md`, so this rule does not repeat it. The DDL list is given as a category with examples rather than an exact list because the gateway's `main` branch and `release/1.0-RC2` differ on it (DECISIONS.md, topic 9).
+(The references to `connection-retry-helpers` are added by the merge.) The cross-shard claim is settled (partitioning page: transactions apply "across multiple logical shards and across multiple physical shards"; see Resolved) and is now stated in the rule. The 2026-11-30 retryWrites editorial decision keeps explicit false examples without a requirement/support rationale; the client factory, retry helper and Python connection rule follow it independently of the transaction safeguards. The DDL list is given as a category with examples rather than an exact list because the gateway's `main` branch and `release/1.0-RC2` differ on it (DECISIONS.md, topic 9).
 
 ### 6. New `skills/driver/driver-reproducible-installs.md` (K29, plus K07's Learn supported-drivers check)
 
@@ -769,7 +783,7 @@ Maintainers should replace each `<fill>` with versions actually exercised by `ev
 
   ```markdown
   - [driver-python-connect](driver-python-connect.md) — Connect from PyMongo with explicit `tls=True`, `retryWrites=False` and `maxIdleTimeMS`, and verify the connection with `ping` at startup.
-  - [driver-transactions-session](driver-transactions-session.md) — Multi-document transactions (across collections and shards): `startSession()` + `withTransaction()`, pass `{ session }` to every operation, stay under the 30 s lifetime, re-run the whole transaction yourself on `WriteConflict` (112) / `NoSuchTransaction` (251) because the server sends no `TransientTransactionError` label, no DDL inside (code 263).
+  - [driver-transactions-session](driver-transactions-session.md) — Multi-document transactions (across collections and shards): `startSession()` + `withTransaction()`, pass `{ session }` to every operation, stay under the 30 s lifetime, re-run the whole transaction yourself on `WriteConflict` (112) / `NoSuchTransaction` (251) for the cited unlabeled source/test cases; no DDL inside (code 263 in the cited evidence).
   - [driver-reproducible-installs](driver-reproducible-installs.md) — Resolve dependency versions from the registry (never from memory), commit lockfiles, `npm ci` / exact-pinned `requirements.txt`, tested-stack matrix.
   ```
 
@@ -777,7 +791,7 @@ Maintainers should replace each `<fill>` with versions actually exercised by `ev
 
   ```markdown
   - Construct the client through one `get_client()` factory (tls, retryWrites=false, timeouts, pool, shutdown hook); never bare `MongoClient(uri)`: see `connection/connection-client-factory.md`.
-  - Wrap idempotent DB calls in the bounded backoff helper in `connection/connection-retry-helpers.md`; Azure DocumentDB never returns 16500/429 (no request units), and the server sends no transient-error labels, so re-run transactions on 112, 117 and 251 (and on code 1 from a statement before commit) yourself.
+  - Wrap idempotent DB calls in the bounded backoff helper in `connection/connection-retry-helpers.md`; Azure DocumentDB never returns 16500/429 (no request units), and the cited source/tests reported unlabeled transaction errors. Re-run the tested/source-scoped 112, 117 and 251 cases (and code 1 from a statement before commit) with bounded attempts and ambiguous-commit guards.
 
   Python async / Beanie: use `AsyncMongoClient` (GA in PyMongo 4.13) and Beanie 2, never Motor. See the Python async note in `documentdb-connection`.
   ```
@@ -813,7 +827,7 @@ Change the `driver/` row from "singleton client, pooling" to "singleton client, 
 
 ### 13. `CHANGELOG.md` (K07 + K29 + others)
 
-One entry: "Added `connection-client-factory` and `connection-retry-helpers` (replacing the RU-era Retry Logic snippet; Azure DocumentDB never returns 16500/429 and sends no transient-error labels), `driver-python-connect`, `driver-transactions-session` (application-level retry on 112, 117 and 251 and on a statement's code 1, 30 s lifetime, cross-shard support, DDL refused with 263) and `driver-reproducible-installs` (registry-resolved versions, lockfile + `npm ci`, pinned `requirements.txt`, tested-stack matrix); added a 'Compatibility at a glance' block, corrected Motor dates and the `AsyncMongoClient` GA floor (PyMongo 4.13), Beanie 2.x guidance and the read-preference line in the connection skill; fixed compatibility links and Cosmos DB vCore naming in natural-language-querying, data-modeling and compat."
+One entry: "Added `connection-client-factory` and `connection-retry-helpers` (replacing the RU-era Retry Logic snippet; the cited source/tests reported no 16500/429 response and reported unlabeled transaction errors), `driver-python-connect`, `driver-transactions-session` (application-level retry on 112, 117 and 251 and on a statement's code 1, 30 s lifetime, cross-shard support, DDL refused with 263) and `driver-reproducible-installs` (registry-resolved versions, lockfile + `npm ci`, pinned `requirements.txt`, tested-stack matrix); added a 'Compatibility at a glance' block, corrected Motor dates and the `AsyncMongoClient` GA floor (PyMongo 4.13), Beanie 2.x guidance and the read-preference line in the connection skill; fixed compatibility links and Cosmos DB vCore naming in natural-language-querying, data-modeling and compat."
 
 ### 14. `CONTRIBUTING.md` (optional, K07 and K29)
 
@@ -860,7 +874,7 @@ Run folders in the experiment harness (`runs/`):
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - 16500 / 429 throttling (was open question 1): Azure DocumentDB never returns them; 16500 is a request-unit error of the RU-based Cosmos DB for MongoDB, the vCore service has no request units, neither code is in any engine error-mapping file or on Learn's troubleshooting table, and no run observed one; the helpers drop the legacy set. Sources: DECISIONS.md topic 2; learn.microsoft.com/azure/cosmos-db/mongodb/error-codes-solutions (RU page); learn.microsoft.com/azure/documentdb/troubleshoot-common-issues; documentdb/documentdb @ a5f1636 error_mappings.csv, documentdb_errors.csv, all_error_mappings_oss_generated.csv.
 - Stepdown codes 10107 / 189 (the settled half of old open question 2): 189 `PrimarySteppedDown` does not exist in any engine mapping and 10107 `NotWritablePrimary` is raised only by the engine itself, with a hedged message that points at a full disk ('may be due to the database disk being full'); the codes the open-source gateway can surface after its own internal retry are 6 `HostUnreachable`, 91 `ShutdownInProgress` and 50 `ExceededTimeLimit`, none with a `RetryableWriteError` label, and Learn puts retry on the application. Sources: DECISIONS.md topic 2; documentdb/documentdb @ a5f1636 all_error_mappings_oss_generated.csv, error.rs:518-575, pg.rs:197-205 and 455-470, query_dispatch.rs:75-143; learn.microsoft.com/azure/reliability/reliability-documentdb; learn.microsoft.com/azure/documentdb/high-availability.
 - `AsyncMongoClient` and Beanie version floors (the settled half of old open question 4): the async API is beta in PyMongo 4.9 and GA in 4.13; Beanie 2.0.0 requires `pymongo>=4.11.0,<5.0.0` with no Motor dependency; Learn's Beanie quickstart and tutorial are tested with Beanie 2.2.0 and PyMongo 4.19.0 (Python 3.13; Beanie 2.2.0 declares Python >=3.10,<3.14). Sources: DECISIONS.md topic 4, items 4.5 and 4.6; mongodb.com PyMongo release notes (4.9, 4.13); pypi.org/pypi/beanie/2.0.0 and 2.2.0; learn.microsoft.com/azure/documentdb/quickstart-python-beanie; learn.microsoft.com/azure/documentdb/tutorial-python-beanie.
@@ -869,7 +883,7 @@ Run folders in the experiment harness (`runs/`):
 - Cross-shard transactions (was open question 8): supported across collections and across logical and physical shards, with the single 30-second lifetime stated without any shard qualifier (gateway default `TRANSACTION_TIMEOUT_DEFAULT_SEC = 30`). Sources: DECISIONS.md topic 9; learn.microsoft.com/azure/documentdb/partitioning (Logical shards); learn.microsoft.com/azure/documentdb/compare-mongodb-atlas; learn.microsoft.com/azure/documentdb/limitations; documentdb/documentdb dynamic.rs:26.
 - Multi-shard change streams (was open question 9): enabled per cluster under Settings > Features > "Change streams for multishard clusters", cannot be enabled while "Rebalancer for multishard clusters" is on, single-shard clusters need no enablement step; the active change log is 400 MB and historical replay through PITR reaches up to 35 days or the cluster's creation. Sources: DECISIONS.md topic 8; learn.microsoft.com/azure/documentdb/change-streams; learn.microsoft.com/azure/documentdb/how-to-scale-cluster; learn.microsoft.com/azure/documentdb/how-to-restore-cluster.
 - Preview labels (was open question 10): full-text search "remains in preview" (self-serve enablement under Features; Learn says to wait ten minutes, and the managed test saw creation work about 210 s after enabling, after 115 and then 67 responses), multi-shard change streams and `updateDescription` are preview (the latter opt-in per collection via `collMod enableUpdateDescription` on Learn; on a single-shard cluster the managed test saw no `updateDescription` even after the opt-in, and Learn's `{enabled: true}` form fails with 14); single-shard change streams carry no preview label on Learn (GA announced on Microsoft DevBlogs 2025-05-21, supporting evidence only). Sources: DECISIONS.md topics 7 and 8; learn.microsoft.com/azure/documentdb/full-text-search-overview; learn.microsoft.com/azure/documentdb/change-streams.
-- Transient-error labels (was open question 11): the gateway never writes an `errorLabels` field, so `TransientTransactionError`, `UnknownTransactionCommitResult` and `RetryableWriteError` are never sent; a write conflict arrives as code 112 with no label (issue #339, reproduced against the managed service) and `withTransaction` therefore does not retry it; the application must re-run the transaction on 112/251. Confirmed by the managed test of 2026-11-25: no error reply in its eleven tests carried `errorLabels`, and `with_transaction` ran the callback once and re-raised the 112 (ENGINE-TESTS.md, Managed service). Sources: DECISIONS.md topics 2 and 9; github.com/documentdb/documentdb/issues/339, /698, /428, /836; documentdb/documentdb @ a5f1636 responses/error.rs:64-71, pg.rs:245-258 and 297-315.
+- Transient-error labels (was open question 11; evidence scoped 2026-11-30): the gateway source at a5f1636 did not write an `errorLabels` field. Issue #339 and the dated managed test observed an unlabeled code 112 and no callback retry; this is not a universal guarantee for every managed build or driver. Keep the bounded application whole-transaction retry policy and ambiguous-commit safeguards for the tested/source-scoped cases. Confirmed by the managed test of 2026-11-25: no error reply in its eleven tests carried `errorLabels`, and `with_transaction` ran the callback once and re-raised the 112 (ENGINE-TESTS.md, Managed service). Sources: DECISIONS.md topics 2 and 9; github.com/documentdb/documentdb/issues/339, /698, /428, /836; documentdb/documentdb @ a5f1636 responses/error.rs:64-71, pg.rs:245-258 and 297-315.
 
 ## Open questions
 

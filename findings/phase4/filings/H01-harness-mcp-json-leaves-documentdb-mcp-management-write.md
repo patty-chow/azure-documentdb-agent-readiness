@@ -16,6 +16,8 @@ open_questions: 3
 
 > This repository belongs to a colleague (abinav2307). Coordinate with them before opening this PR.
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 The harness `mcp.json` starts `github:microsoft/documentdb-mcp` with only `TRANSPORT`, `AUTH_REQUIRED`, `ALLOW_UNAUTHENTICATED_STDIO` and `CONNECTION_PROFILES` in `env`. (`ALLOW_UNAUTHENTICATED_STDIO` is the variable's pre-release name: the server on main reads only `TRUST_LOCAL_STDIO` (`src/config.ts` line 225; renamed in microsoft/documentdb-mcp PR #83, merged 2026-05-27), so that line is a no-op and stdio works here only because `AUTH_REQUIRED` is `false`. The old name comes from the Learn MCP Toolkit page, which still uses it.) documentdb-mcp ships its write and management tools turned off by default (`src/config.ts` lines 212-213), which is intentional and documented (its README, and `skills/mcp-setup/SKILL.md` in the Agent Kit). So every builder call to `documentdb_create_index` is refused with:
@@ -98,7 +100,7 @@ else:
 2. Is turning on write and management tools against the shared experiment cluster acceptable to whoever owns that cluster?
 3. Every `documentdb_create_index` call was refused before validation, so it is untested whether the tool accepts a `cosmosSearch` vector index (`vector-ivf`, `vector-hnsw`, `vector-diskann`) end to end. The engine side is settled (findings/phase4/DECISIONS.md, vector indexes: parameter ranges and the 2,000/4,000/16,000 dimension caps are documented on Learn, and the engine test reported 2026-11-25 confirmed that the 4,000 half-precision ceiling is enforced; the managed-service test the same day confirmed every cap on an M30 cluster, DiskANN at 16,000 dimensions with `pq` included, and showed that the service takes and lists vector options only under `cosmosSearchOptions`, while options under a `cosmosSearch` key fail in `createIndexes` with 197; ENGINE-TESTS.md, Managed service); what is open is only whether the MCP tool's `documentdb_create_index` schema and validation pass a `cosmosSearchOptions` definition through unchanged. [needs SME confirmation] Can a documentdb-mcp maintainer confirm, so the re-run is not blocked by a second failure?
 
-None of the reviewer's SME-flagged claims (change-stream limits, `$jsonSchema` enum support, 16500/429 behaviour, driver version floors, HNSW/IVF limits) appear in this PR. The retryWrites question is answered (2026-11-25, see findings/phase4/DECISIONS.md: retryable writes are not supported and `retrywrites=false` is required) and does not touch this PR. The `ALLOW_UNAUTHENTICATED_STDIO` / `TRUST_LOCAL_STDIO` rename is settled in DECISIONS.md (topics 12 and 13) and is applied in step 1 above.
+None of the reviewer's SME-flagged claims (change-stream limits, `$jsonSchema` enum support, 16500/429 behaviour, driver version floors, HNSW/IVF limits) appear in this PR. The retryWrites editorial decision is updated on 2026-11-30 (see [EDITORIAL-ALIGNMENT.md](../EDITORIAL-ALIGNMENT.md)) and does not touch this PR’s privilege or owner-decision questions. The `ALLOW_UNAUTHENTICATED_STDIO` / `TRUST_LOCAL_STDIO` rename is settled in DECISIONS.md (topics 12 and 13) and is applied in step 1 above.
 
 ## Source drafts
 

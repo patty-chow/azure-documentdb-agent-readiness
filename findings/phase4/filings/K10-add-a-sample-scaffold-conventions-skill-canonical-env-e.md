@@ -15,6 +15,8 @@ open_questions: 2
 
 # Add a sample-scaffold conventions skill: canonical `.env.example` contract, README checklist and helpers
 
+> Editorial alignment — 2026-11-30: revised proposal wording only; [scope and publication ledger](../EDITORIAL-ALIGNMENT.md). Original IDs, sample counts, question counts, status and owner/SME holds are unchanged. Historical evidence is not a new runtime verification.
+
 ## What happens today
 
 The kit explains how to connect, index, seed and search Azure DocumentDB. It gives an agent nothing to copy when it is asked to **build a sample app**:
@@ -41,6 +43,15 @@ These files are what a developer copies. A template that disagrees with the code
 
 ## Proposed change
 
+**Evidence scope for retained runtime claims (2026-11-30).** The feature, error-code,
+label, routing and transaction details below retain their cited 2026-11-25 observations and
+source versions; they are not newly verified or universal managed-service guarantees.
+When turning these proposals into public guidance, attribute observed results to the tested
+cluster/driver/build/operation, distinguish source-derived expectations from managed tests,
+and retain open questions for untested paths. Do not infer automatic retries, absence of
+retries, deduplication or exactly-once behavior from the retryWrites setting. Keep application
+retry, idempotency, ambiguous-outcome and security protections regardless of that setting.
+
 One new standalone skill, `skills/sample-scaffold/` (`name: documentdb-sample-scaffold`; a standalone `SKILL.md` skill like `mcp-setup/`, plus supporting files), and one-line wiring. Parts of the member drafts land in sibling PRs and are linked, not repeated, here:
 
 - `retryWrites` value and the `.documentdb.azure.com` host-suffix corrections in existing skills, including the cloud placeholder in `local-env-driven-config.md`: K01.
@@ -65,7 +76,7 @@ Body: a "Before you publish" checklist linking to the files below, and the core 
 # The portal offers two strings. On a single cluster the Self string (<cluster>.mongocluster.cosmos.azure.com) and the
 # Global read-write string (<cluster>.global.mongocluster.cosmos.azure.com) are interchangeable. If the cluster has or may
 # get a cross-region replica, use the Global read-write string for writes; the old primary's Self string turns read-only after a promotion.
-# Keep retrywrites=false: Azure DocumentDB does not support retryable writes (the server does not de-duplicate a retried write).
+# Sample connection settings: keep the explicit retrywrites=false value.
 DOCUMENTDB_URI=mongodb+srv://<user>:<pw>@<cluster>.mongocluster.cosmos.azure.com/?tls=true&authMechanism=SCRAM-SHA-256&retrywrites=false&maxIdleTimeMS=120000
 DATABASE_NAME=sample_app
 # Local gateway container only; never true against a managed cluster
@@ -107,7 +118,7 @@ ENABLE_MANAGEMENT_TOOLS=false
 - Placeholders only; `.env` gitignored, `.env.example` committed; secrets never stored in documents.
 - **Connection placeholder rule:** use the shape above. Never write a cloud `mongodb://` URI with a port, `replicaSet=globaldb`, an account key, or a `.mongo.cosmos.azure.com` / `.documents.azure.com` host; those belong to Azure Cosmos DB RU-based accounts, a different service. A `mongodb://` string with an Azure DocumentDB cluster host does not resolve either: the cluster hosts are SRV names with no A record (managed test, 2026-11-25). The only Azure DocumentDB hosts are `<cluster>.mongocluster.cosmos.azure.com` (portal label "Self (always this cluster)") and `<cluster>.global.mongocluster.cosmos.azure.com` ("Global read-write"); a `.mongocluster.documentdb.azure.com` suffix does not exist. Copy the string the portal, CLI or REST API returns and never construct the host from the cluster name (Learn Mongoose tutorial, "Verify the cluster from a terminal"). Prefer `tls=true` over the legacy `ssl=true` alias. `localhost:10260` is the local gateway only.
 - **Self vs Global read-write rule:** on a single cluster either string works ("you can use either connection string indiscriminately", Learn RBAC page). If the cluster has or may get a cross-region replica, use the Global read-write string for writes so a promotion needs no code change; the former primary's Self string becomes read-only after promotion, and replica clusters expose only a Self string. Reads may use either. In-region HA failover changes neither string. Sources: Learn how-to-connect-role-based-access-control ("Get cluster credentials"), how-to-cluster-replica ("Use connection strings"), how-to-private-link (replica note), availability-disaster-recovery-under-hood (summary table footnote); decision in findings/phase4/DECISIONS.md (host forms).
-- **retryWrites rule:** Keep `retrywrites=false` in every Azure DocumentDB connection string. The service does not support retryable writes: the server does not de-duplicate a retried write, so a driver retry can apply a non-idempotent write twice. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Helpers and samples never set `retryWrites: true` in client options (see documentdb/documentdb#767; decision in findings/phase4/DECISIONS.md).
+- **Sample connection consistency:** Keep the example’s explicit `retrywrites=false` setting and the connection settings returned for the selected endpoint. Handle transient write failures in application code with idempotent operations (upserts, deterministic keys). Helpers must not silently override the example URI with `retryWrites: true`; classify that as a sample-configuration mismatch, not an inferred runtime failure (2026-11-30 decision in findings/phase4/DECISIONS.md).
 - Optional lint for a sample's test script:
   ```bash
   diff <(grep -rhoE 'process\.env\.[A-Z0-9_]+|os\.(getenv|environ(\.get)?)\(["'"'"'][A-Z0-9_]+' src scripts | grep -oE '[A-Z][A-Z0-9_]+' | sort -u) <(grep -oE '^#? ?[A-Z][A-Z0-9_]+=' .env.example | tr -d '# =' | sort -u)
@@ -166,7 +177,7 @@ Run folders in the experiment repository (`runs/`):
 
 ## Resolved
 
-- retryWrites: answered 2026-11-25, see findings/phase4/DECISIONS.md. Retryable writes are not supported; retrywrites=false is required; the server does not de-duplicate retried writes (documentdb/documentdb#767).
+- retryWrites editorial decision: updated 2026-11-30; see [the current alignment](../EDITORIAL-ALIGNMENT.md) and [DECISIONS.md](../DECISIONS.md). Keep explicit false example values and service-returned settings; omit the requirement/support-status/de-duplication rationale. The 2026-11-25 wording is superseded, not new runtime evidence. Detailed retry, transaction and ambiguous-outcome guarantees remain separately scoped.
 - Vector-index facts: settled 2026-11-25 from the Learn vector-search, half-precision, product-quantization and limitations pages and engine issue documentdb/documentdb#109, see findings/phase4/DECISIONS.md.
   - HNSW build options are quoted as the documented ranges and defaults: `m` 2 to 100 (default 16), `efConstruction` 4 to 1000 and at least `2m` (default 64), `efSearch` default 40 (vector-search page, HNSW tab).
   - `EMBEDDING_DIMS` limits: 2,000; 4,000 with `compression: "half"` on HNSW or IVF; 16,000 with product quantization on DiskANN (vector-search "Features and limitations", half-precision, product-quantization and limitations pages).

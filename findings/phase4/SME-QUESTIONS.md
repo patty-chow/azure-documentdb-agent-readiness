@@ -1,17 +1,27 @@
 # Questions for the Azure DocumentDB engineering and docs owners
 
-Distilled from the open-question sections of the 44 phase-4 filings (`findings/phase4/filings/`). Each
-block lists the filings that cannot go public until it is answered. One answer per block clears every
-filing that cites it. Decisions that belong to a repository maintainer rather than a service SME are at
-the end.
+Distilled from the open-question sections of the 44 phase-4 filings (`findings/phase4/filings/`).
+Question-state descriptions below retain their original research dates; an answer clears only its
+specific claim, not every question or owner hold in a filing. Repository-maintainer decisions are
+listed at the end. All twelve harness proposals remain on hold.
 
-## 1. retryWrites. ANSWERED 2026-11-25, see DECISIONS.md (was blocking 17 filings: K01, K03, K04, K07, K10, K11, K23, K27, K34, L01, L02, L03, L04, L05, L06, L07, L11, H07)
+## 1. retryWrites editorial direction — CLOSED 2026-11-30; detailed behavior remains separate
 
-The published connection string sets `retrywrites=false`. Two positions circulated in the drafts:
-(a) retryable writes are not supported and leaving the driver default on causes connection or write
-errors (the kit's `azure-deployment` skill says this); (b) Learn never states they are unsupported, and
-the Mongoose tutorial calls the value a sample choice. Which is right? Is `retrywrites=false` required,
-recommended, or optional, and what one-line rationale should the kit and Learn give?
+Preserve explicit false examples and service-returned settings; omit universal required/optional,
+support-status and no-deduplication rationales. Do not replace them with “true is harmless”.
+The 2026-11-25 editorial answer is superseded in [DECISIONS.md](DECISIONS.md). No duplicate
+required-versus-optional question or new outreach is needed to implement this wording decision.
+
+Actual editorial impact is **22 active bodies**, not the previous “17” heading (which listed 18):
+H01, H05, H07, H12; K01, K03, K04, K07, K10, K11, K23, K27, K34;
+L01, L02, L03, L04, L05, L06, L07, L08, L11. See [scope and disposition](EDITORIAL-ALIGNMENT.md).
+This is 19 substantive changes and three small cleanups (H01, K03, L02), not 22 published PRs.
+
+**Still separate:** publishable runtime guarantees for retry behavior, deduplication and ambiguous
+outcomes require exact driver/version, endpoint/auth mode, server build, operation and failure
+scope. Topics 2 and 9 retain their detailed questions; K27’s local-image question is not answered
+by managed documentation wording. Preserve all unrelated questions and existing proposal metadata.
+No mechanism has been newly verified and no SME/harness hold is cleared by this editorial change.
 
 ## 2. Throttling and transient errors (K07, K23, K32, L03, L04, H07). RESEARCHED 2026-11-25: 7 sub-questions settled from sources, 4 open, see DECISIONS.md
 
